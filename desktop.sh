@@ -273,6 +273,7 @@ hl.window_rule({
 
 -- Blur behind the ArcShell surfaces
 hl.layer_rule({ name = "arcshell-taskbar", match = { namespace = "arcshell-taskbar" }, blur = true, ignore_alpha = 0.2,  no_anim = true })
+hl.layer_rule({ name = "arcshell-menu",    match = { namespace = "arcshell-menu"    }, blur = true, ignore_alpha = 0.05, no_anim = true })
 hl.layer_rule({ name = "arcshell-search",  match = { namespace = "arcshell-search"  }, blur = true, ignore_alpha = 0.05, no_anim = true })
 
 -- --- Keyboard shortcuts -----------------------------------------------------
@@ -368,13 +369,14 @@ EOF
 # 7. ArcOS tools: Settings app, scripts, session
 # ---------------------------------------------------------------------------
 echo "==> Installing ArcOS Settings and helper scripts"
-for f in arcos_common.py arcos_ui.py arcos_settings.py arcos_win.py; do
+for f in arcos_common.py arcos_ui.py arcos_settings.py arcos_win.py arcos_wintest.py; do
   [ -f "$HERE/$f" ] || { echo "ERROR: $f is missing from the repo."; exit 1; }
   install -Dm644 "$HERE/$f" "$LIB/$f"
 done
 printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_settings.py "$@"\n' > "$AIR/usr/local/bin/arcos-settings"
 printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_ui.py "$@"\n'       > "$AIR/usr/local/bin/arcos-ui"
 printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_win.py "$@"\n'      > "$AIR/usr/local/bin/arcos-win"
+printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_wintest.py "$@"\n'  > "$AIR/usr/local/bin/arcos-wintest"
 
 cat > "$AIR/usr/share/applications/arcos-settings.desktop" <<'EOF'
 [Desktop Entry]
@@ -480,6 +482,7 @@ post_start() {
       [ -e "$RUNDIR/arcos-session-started" ] && return 0
       touch "$RUNDIR/arcos-session-started"
       echo "--- the shell is up: starting startup apps, lock screen"
+      setsid arcos-win daemon >"$LOGDIR/win-daemon.log" 2>&1 &
       command -v dex >/dev/null 2>&1 && { dex -a -s "$HOME/.config/autostart" >/dev/null 2>&1 & }
       if [ -e "$HOME/.config/arcos/lock-on-boot" ]; then
         pidof hyprlock >/dev/null 2>&1 || hyprlock &
@@ -625,6 +628,7 @@ file_permissions+=(["/usr/local/bin/arcos-wallpaper"]="0:0:755")
 file_permissions+=(["/usr/local/bin/arcos-settings"]="0:0:755")
 file_permissions+=(["/usr/local/bin/arcos-ui"]="0:0:755")
 file_permissions+=(["/usr/local/bin/arcos-win"]="0:0:755")
+file_permissions+=(["/usr/local/bin/arcos-wintest"]="0:0:755")
 file_permissions+=(["/usr/local/bin/arcos-diagnose"]="0:0:755")
 EOF
 
