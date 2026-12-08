@@ -1,1 +1,15 @@
-
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [
+            { "Name": "Fuzion" }
+        ],
+        "Category": "Plasma Shell",
+        "Description": "The ArcOS Sonora desktop shell: wallpaper and theming in this milestone; the floating taskbar and launcher follow in the next one.",
+        "Icon": "arcos",
+        "Id": "org.arcos.shell",
+        "Name": "ArcShell",
+        "Version": "0.1.0",
+        "Website": "https://github.com/ShadowVRC/fuzion-sonora"
+    }
+}
