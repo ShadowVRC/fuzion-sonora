@@ -1,1 +1,6 @@
-
+[Desktop Entry]
+Name=ArcOS Sonora (Plasma, in development)
+Comment=ArcShell on KDE Plasma 6 / KWin — Milestone 1, not yet the default session
+Exec=/usr/local/bin/arcos-session-plasma
+Type=Application
+DesktopNames=KDE
