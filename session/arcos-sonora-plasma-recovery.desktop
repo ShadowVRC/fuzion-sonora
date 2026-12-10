@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=ArcOS Sonora (Plasma recovery — stock desktop)
+Comment=Completely unmodified Plasma 6 session; does not load ArcShell. Use this if the ArcShell-on-Plasma session won't start.
+Exec=/usr/bin/startplasma-wayland
+Type=Application
+DesktopNames=KDE
