@@ -1,0 +1,55 @@
+#!/bin/sh
+# arcos-switch-session hyprland|plasma — changes which session SDDM autologs into. Needs
+# root; restarts SDDM (which ends your current session).
+#
+# SIMPLIFIED following the decision to drop the stock-Plasma recovery session from the
+# architecture (Hyprland is the only fallback now, short and long term until ArcOS
+# Recovery exists — see RECOVERY-ARCHITECTURE.md). This also removes the systemd drop-in
+# management this script used to do: the ArcShell override for plasma-plasmashell.service
+# is now seeded directly into /etc/skel at build time (see plasma.sh), present on disk
+# from liveuser's very first login on every boot, rather than being copied in here at
+# runtime. Test #3 (2026-12-10) found our own session logs completely missing after a
+# test, which is only explicable if something upstream of our own scripts silently failed
+# — and the previous version of this exact script had NO error-checking on either the `cp`
+# of the drop-in or the `sed` on the SDDM config, so a silent failure in either would have
+# looked identical to success. This version checks both.
+#
+# Logs to a FILE, not just stdout: this script's own terminal is about to be ended by the
+# `systemctl restart sddm` at the bottom, so stdout-only output can vanish before you get a
+# chance to read it.
+LOG=/var/log/arcos-switch-session.log
+SDDM_CONF=/etc/sddm.conf.d/10-autologin.conf
+
+log() { echo "$(date -Is) $*" | tee -a "$LOG"; }
+
+case "$1" in
+    plasma)   SESSION=arcos-sonora-plasma ;;
+    hyprland) SESSION=arcos-sonora ;;
+    *)
+        echo "Usage: arcos-switch-session hyprland|plasma"
+        exit 1
+        ;;
+esac
+
+if [ "$(id -u)" != 0 ]; then
+    echo "Run this with sudo."
+    exit 1
+fi
+
+if [ ! -f "$SDDM_CONF" ]; then
+    log "ERROR: $SDDM_CONF doesn't exist -- nothing to edit. NOT restarting SDDM."
+    exit 1
+fi
+
+sed -i "s/^Session=.*/Session=$SESSION/" "$SDDM_CONF"
+
+if ! grep -qx "Session=$SESSION" "$SDDM_CONF"; then
+    log "ERROR: $SDDM_CONF still doesn't contain 'Session=$SESSION' after editing it -- the"
+    log "sed command didn't match anything, probably because the file's shape changed."
+    log "NOT restarting SDDM. Current contents of $SDDM_CONF:"
+    cat "$SDDM_CONF" | while IFS= read -r line; do log "    $line"; done
+    exit 1
+fi
+
+log "Autologin session set to $SESSION (verified in $SDDM_CONF). Restarting SDDM..."
+systemctl restart sddm
