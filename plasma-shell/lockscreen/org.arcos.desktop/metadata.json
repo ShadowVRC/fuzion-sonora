@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Fuzion"
+            }
+        ],
+        "Description": "ArcOS Sonora Look and Feel & Lock Screen",
+        "Id": "org.arcos.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "ArcOS Sonora",
+        "Version": "1.0"
+    }
+}
