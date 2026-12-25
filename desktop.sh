@@ -34,7 +34,92 @@ cp -r "$HERE/plasma-shell/applets/"* "$AIR/usr/share/plasma/plasmoids/"
 cp -r "$HERE/plasma-shell/lockscreen/org.arcos.desktop" "$AIR/usr/share/plasma/look-and-feel/org.arcos.desktop"
 cp -r "$HERE/plasma-shell/sddm-theme/arcos-sonora" "$AIR/usr/share/sddm/themes/arcos-sonora"
 
-echo "==> Plasma defaults for new users"
+echo "==> Installing custom ArcOS Settings app (replaces KDE System Settings)"
+mkdir -p "$AIR/usr/local/lib/arcos" "$AIR/usr/share/applications" "$SKEL/.local/share/applications"
+install -Dm644 "$HERE/arcos_common.py"   "$AIR/usr/local/lib/arcos/arcos_common.py"
+install -Dm644 "$HERE/arcos_ui.py"       "$AIR/usr/local/lib/arcos/arcos_ui.py"
+install -Dm755 "$HERE/arcos_settings.py" "$AIR/usr/local/lib/arcos/arcos_settings.py"
+cat > "$BIN/arcos-settings" <<'EOF'
+#!/bin/sh
+exec python3 /usr/local/lib/arcos/arcos_settings.py "$@"
+EOF
+cat > "$AIR/usr/share/applications/arcos-settings.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Configure ArcOS Sonora
+Exec=/usr/local/bin/arcos-settings
+Icon=arcos-settings
+Categories=Settings;System;
+Terminal=false
+EOF
+# Hide KDE's default System Settings from launcher/menus
+cat > "$SKEL/.local/share/applications/systemsettings.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=System Settings
+NoDisplay=true
+Hidden=true
+EOF
+
+echo "==> Installing fast app-discovery helper (arcos-apps) for Spotlight launcher"
+cat > "$BIN/arcos-apps" <<'EOF'
+#!/usr/bin/env python3
+"""Fast JSON app list scanner for org.arcos.launcher."""
+import configparser, glob, json, os, re
+
+DIRS = [
+    os.path.expanduser("~/.local/share/applications"),
+    "/usr/share/applications",
+    "/var/lib/flatpak/exports/share/applications",
+]
+
+def classify(name, cats, comment):
+    s = f"{name} {cats} {comment}".lower()
+    if any(k in s for k in ("webbrowser", "browser", "chromium", "firefox", "brave")): return "Browsers"
+    if any(k in s for k in ("network", "chat", "email", "discord", "telegram", "neochat", "kmail")): return "Communication"
+    if any(k in s for k in ("audiovideo", "audio", "video", "music", "vlc", "gwenview", "camera", "kamoso", "media", "graphics")): return "Media"
+    if any(k in s for k in ("game", "steam", "lutris", "heroic", "wine", "proton")): return "Games"
+    if any(k in s for k in ("development", "terminal", "konsole", "kate", "code", "git", "python", "ide")): return "Dev"
+    return "Productivity"
+
+seen = set()
+apps = []
+for d in DIRS:
+    if not os.path.isdir(d): continue
+    for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+        bn = os.path.basename(path)
+        if bn in ("systemsettings.desktop", "kdesystemsettings.desktop", "org.kde.plasma-settings.desktop"):
+            continue
+        cp = configparser.ConfigParser(interpolation=None)
+        try:
+            cp.read(path, encoding="utf-8")
+        except Exception:
+            continue
+        if not cp.has_section("Desktop Entry"): continue
+        e = cp["Desktop Entry"]
+        if e.get("Type", "") != "Application": continue
+        if e.get("NoDisplay", "").lower() == "true" or e.get("Hidden", "").lower() == "true": continue
+        name = e.get("Name", "").strip()
+        ex = re.sub(r"\s+%[fFuUdDnNickvm]", "", e.get("Exec", "")).strip()
+        if not name or not ex or name.lower() in seen: continue
+        seen.add(name.lower())
+        comment = e.get("Comment", "").strip()
+        cats = e.get("Categories", "").strip()
+        apps.append({
+            "name": name,
+            "comment": comment,
+            "icon": e.get("Icon", "application-x-executable").strip(),
+            "exec": ex,
+            "terminal": e.get("Terminal", "").lower() == "true",
+            "category": classify(name, cats, comment),
+        })
+
+apps.sort(key=lambda a: a["name"].lower())
+print(json.dumps(apps))
+EOF
+
+echo "==> Plasma defaults for new users (Light mode + snappy performance)"
 cat > "$CONF/kdeglobals" <<'EOF'
 [Icons]
 Theme=ArcOS-Sonora
@@ -42,7 +127,11 @@ Theme=ArcOS-Sonora
 [General]
 ColorScheme=ArcOSLight
 font=Inter,10,-1,5,400,0,0,0,0,0
+
+[KDE]
+AnimationDurationFactor=0.5
 EOF
+printf '[Basic Settings]\nIndexing-Enabled=false\n' > "$CONF/baloofilerc"
 printf '[KSplash]\nEngine=none\nTheme=None\n' > "$CONF/ksplashrc"   # no KDE splash screen
 
 cat > "$CONF/kscreenlockerrc" <<'EOF'
@@ -53,10 +142,14 @@ Theme=org.arcos.desktop
 Image=file:///usr/share/backgrounds/arcos-sonora/Sonora-Light.png
 EOF
 
-# Bind Super (Meta) key to activate the ArcOS Spotlight launcher
+# Bind Super (Meta) key to activate the ArcOS Spotlight launcher + low-latency compositor
 cat > "$CONF/kwinrc" <<'EOF'
 [ModifierOnlyShortcuts]
 Meta=org.kde.plasmashell,/PlasmaShell,org.kde.PlasmaShell,activateLauncherMenu
+
+[Compositing]
+LatencyPolicy=Low
+AnimationSpeed=3
 EOF
 
 # SDDM login theme
@@ -112,7 +205,7 @@ t.writeConfig("launchers", [
     "applications:org.kde.dolphin.desktop",
     "applications:chromium.desktop",
     "applications:org.kde.konsole.desktop",
-    "applications:systemsettings.desktop"
+    "applications:arcos-settings.desktop"
 ]);
 p.addWidget("org.kde.plasma.panelspacer");
 p.addWidget("org.arcos.controlcenter");
@@ -120,11 +213,11 @@ p.addWidget("org.arcos.notifications");'
 busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s "$panel" || echo "taskbar layout not applied"
 /usr/local/bin/arcos-theme light || echo "color scheme not applied"
 i=0
-while [ $i -lt 15 ]; do
+while [ $i -lt 20 ]; do
   if plasma-apply-wallpaperimage /usr/share/backgrounds/arcos-sonora/Sonora-Light.png; then
     : > "$D/first-login-done"; exit 0
   fi
-  i=$((i+1)); sleep 2
+  i=$((i+1)); sleep 0.5
 done
 echo "wallpaper not applied; will retry at next login"
 EOF
@@ -185,6 +278,8 @@ WantedBy=multi-user.target
 EOF
 ln -sf /etc/systemd/system/arcos-liveuser-setup.service "$SYS/multi-user.target.wants/arcos-liveuser-setup.service"
 ln -sf /usr/lib/systemd/system/power-profiles-daemon.service "$SYS/multi-user.target.wants/power-profiles-daemon.service"
+# Performance: don't stall boot waiting for DHCP/network-online
+ln -sf /dev/null "$SYS/NetworkManager-wait-online.service"
 
 echo "==> Autologin into the stock Plasma Wayland session"
 # Read the session file name from Arch's package database instead of assuming it.
@@ -195,7 +290,7 @@ SESSION=$(basename "$SESSION_FILE" .desktop)
 echo "    session: $SESSION"
 printf '[Autologin]\nUser=liveuser\nSession=%s\nRelogin=true\n' "$SESSION" > "$AIR/etc/sddm.conf.d/10-autologin.conf"
 
-for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme; do
+for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps; do
   echo "file_permissions+=([\"/usr/local/bin/$s\"]=\"0:0:755\")" >> "$PROFILE/profiledef.sh"
 done
 source "$HERE/boot.sh"

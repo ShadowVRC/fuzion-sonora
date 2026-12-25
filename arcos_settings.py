@@ -465,9 +465,19 @@ class DisplayPage(Page):
         self.mon_groups = []
         self.night = make_group("Night Light", "Warmer colors in the evening.")
         nl = cfg.get("night_light", {})
-        self.night.add(switch_row("Night Light", None if have("hyprsunset") else "hyprsunset is not installed",
-                                  nl.get("enabled"), lambda on: U.set_value("night_light.enabled", bool(on))))
-        self.temp_apply = Debounce(lambda v: U.set_value("night_light.temperature", int(v)))
+        def toggle_night(on):
+            U.set_value("night_light.enabled", bool(on))
+            temp = int(nl.get("temperature", 4500)) if on else 0
+            spawn(["busctl", "--user", "call", "org.kde.KWin", "/org/kde/KWin/NightLight",
+                   "org.kde.KWin.NightLight", "preview", "u", str(temp)])
+
+        self.night.add(switch_row("Night Light", "Reduces blue light using the Plasma display compositor.",
+                                  nl.get("enabled"), toggle_night))
+        self.temp_apply = Debounce(lambda v: (
+            U.set_value("night_light.temperature", int(v)),
+            spawn(["busctl", "--user", "call", "org.kde.KWin", "/org/kde/KWin/NightLight",
+                   "org.kde.KWin.NightLight", "preview", "u", str(int(v))])
+        ))
         self.night.add(scale_row("Color temperature", 2500, 6500, 100, nl.get("temperature", 4500),
                                  lambda v: self.temp_apply(v), "Lower is warmer"))
         self.widget.add(self.night)
@@ -1285,11 +1295,11 @@ class LockPage(Page):
     name, title, icon = "lock", "Lock & Login", "system-lock-screen-symbolic"
 
     def build(self):
-        g = make_group("Lock screen", "ArcOS Sonora uses a temporary lock screen (hyprlock) until its own lock screen is built.")
+        g = make_group("Lock screen", "ArcOS Sonora custom lock screen powered by KDE Plasma.")
         g.add(switch_row("Lock the screen when the computer starts", "After a restart you sign in on the lock screen.",
                          has_flag("lock-on-boot"), lambda on: set_flag("lock-on-boot", bool(on))))
         r = action_row("Lock now", "Or press Super + L.")
-        r.add_suffix(small_button("Lock", lambda: spawn(["sh", "-c", "pidof hyprlock || hyprlock"])))
+        r.add_suffix(small_button("Lock", lambda: spawn(["loginctl", "lock-session"])))
         g.add(r)
         self.widget.add(g)
         cfg = U.load()["power"]

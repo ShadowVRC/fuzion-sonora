@@ -54,7 +54,7 @@ EOF
 
 printf '[Daemon]\nTheme=fuzion\nShowDelay=0\n' > "$AIR/etc/plymouth/plymouthd.conf"
 # Give the animation time to finish before the desktop takes over the screen
-printf '[Service]\nExecStartPre=/usr/bin/sleep 6\n' > "$AIR/etc/systemd/system/plymouth-quit.service.d/fuzion.conf"
+printf '[Service]\nExecStartPre=/usr/bin/sleep 4\n' > "$AIR/etc/systemd/system/plymouth-quit.service.d/fuzion.conf"
 
 HOOKS="$AIR/etc/mkinitcpio.conf.d/archiso.conf"
 sed -i -E '/^HOOKS=/ s/\b(udev|systemd)\b/\1 plymouth/' "$HOOKS"

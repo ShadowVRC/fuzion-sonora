@@ -59,6 +59,9 @@ xdg-utils
 
 # --- System tools ---
 python
+python-gobject
+gtk4
+libadwaita
 pciutils
 pacman-contrib
 power-profiles-daemon
