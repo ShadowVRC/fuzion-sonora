@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Fuzion"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "ArcOS Sonora Control Center quick settings tray widget",
+        "Icon": "preferences-system",
+        "Id": "org.arcos.controlcenter",
+        "License": "GPL-2.0-or-later",
+        "Name": "ArcOS Control Center",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
