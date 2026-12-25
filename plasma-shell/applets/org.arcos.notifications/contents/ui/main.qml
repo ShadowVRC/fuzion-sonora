@@ -81,11 +81,17 @@ PlasmoidItem {
 
     preferredRepresentation: compactRepresentation
 
-    // Dock clock + date trigger
+    // Dock clock + date trigger (strict width so zero icons ever overlap behind it)
     compactRepresentation: Item {
-        implicitWidth: clockCol.implicitWidth + 20
-        implicitHeight: 38
+        id: clockRoot
+        implicitWidth: Math.max(88, clockCol.implicitWidth + 24)
+        implicitHeight: 40
+        Layout.preferredWidth: implicitWidth
+        Layout.minimumWidth: implicitWidth
+        Layout.maximumWidth: implicitWidth + 16
+        Layout.preferredHeight: 40
         Layout.alignment: Qt.AlignVCenter
+        clip: true
 
         Rectangle {
             anchors.fill: parent
