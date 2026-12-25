@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""ArcOS Sonora Installer — simple Cutefish-inspired step-by-step OS installer.
+"""ArcOS Sonora graphical installer.
 
    arcos-installer             launch the graphical installer
    arcos-installer --dry-run   preview the full flow without touching any disk
+
+   A real installation erases the selected disk and downloads Arch packages, so it
+   requires an unmounted target disk and a working network connection.
 """
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -73,32 +77,160 @@ def list_disks():
     """Return real block disks from lsblk (excluding loop, rom, ram)."""
     try:
         out = subprocess.check_output(
-            ["lsblk", "-d", "-J", "-o", "NAME,SIZE,MODEL,TRAN,TYPE,RM"],
+            ["lsblk", "-J", "-o", "NAME,SIZE,MODEL,TRAN,TYPE,RM,MOUNTPOINTS"],
             text=True, timeout=5,
         )
         data = json.loads(out)
-        disks = []
-        for dev in data.get("blockdevices", []):
-            if dev.get("type") != "disk":
-                continue
-            name = dev.get("name", "")
-            if not name or name.startswith(("loop", "sr", "ram", "zram")):
-                continue
-            disks.append({
-                "path": f"/dev/{name}",
-                "size": dev.get("size", "?"),
-                "model": (dev.get("model") or "Disk").strip(),
-                "tran": (dev.get("tran") or "").upper(),
-                "removable": bool(dev.get("rm")),
-            })
-        return disks
-    except Exception:
-        return []
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Unable to inspect disks with lsblk: {exc}") from exc
+
+    def is_mounted(device):
+        if any(device.get("mountpoints") or []):
+            return True
+        return any(is_mounted(child) for child in device.get("children") or [])
+
+    disks = []
+    for dev in data.get("blockdevices", []):
+        if dev.get("type") != "disk":
+            continue
+        name = dev.get("name", "")
+        if not name or name.startswith(("loop", "sr", "ram", "zram")):
+            continue
+        # Never offer the live boot drive or another mounted disk for erasure.
+        if is_mounted(dev):
+            continue
+        disks.append({
+            "path": f"/dev/{name}",
+            "size": dev.get("size", "?"),
+            "model": (dev.get("model") or "Disk").strip(),
+            "tran": (dev.get("tran") or "").upper(),
+            "removable": bool(dev.get("rm")),
+        })
+    return disks
 
 
 def slugify_user(full_name):
     s = re.sub(r"[^a-z0-9_-]", "", full_name.lower().replace(" ", ""))
+    s = re.sub(r"^[^a-z_]+", "", s)
     return s[:24] or "user"
+
+
+def build_install_script(disk, username, full_name, hostname, timezone, locale):
+    """Build the privileged installation script; values are quoted as shell literals."""
+    q = shlex.quote
+    return f"""set -Eeuo pipefail
+DISK={q(disk)}
+USER_NAME={q(username)}
+FULL_NAME={q(full_name)}
+HOST_NAME={q(hostname)}
+TIME_ZONE={q(timezone)}
+LOCALE={q(locale)}
+
+progress() {{ printf 'ARCOS_PROGRESS:%s\\n' "$1"; }}
+case "$DISK" in *nvme*|*mmcblk*) P2="${{DISK}}p2"; P3="${{DISK}}p3" ;; *) P2="${{DISK}}2"; P3="${{DISK}}3" ;; esac
+[ -b "$DISK" ] || {{ echo "Selected disk is no longer available: $DISK" >&2; exit 1; }}
+if lsblk -nrpo MOUNTPOINT "$DISK" | grep -v '^[[:space:]]*$' >/dev/null; then
+    echo "Selected disk has a mounted partition; unmount it and try again." >&2
+    exit 1
+fi
+cleanup() {{
+    result=$?
+    if [ "$result" -ne 0 ] && mountpoint -q /mnt; then
+        umount -R /mnt || echo "WARNING: could not unmount /mnt after the failure." >&2
+    fi
+    return "$result"
+}}
+trap cleanup EXIT
+
+progress 'Creating disk layout...'
+parted -s "$DISK" mklabel gpt
+parted -s "$DISK" mkpart BIOSGRUB 1MiB 3MiB
+parted -s "$DISK" set 1 bios_grub on
+parted -s "$DISK" mkpart ESP fat32 3MiB 1027MiB
+parted -s "$DISK" set 2 esp on
+parted -s "$DISK" mkpart primary ext4 1027MiB 100%
+mkfs.fat -F32 "$P2"
+mkfs.ext4 -F "$P3"
+mount "$P3" /mnt
+mkdir -p /mnt/boot/efi
+mount "$P2" /mnt/boot/efi
+
+progress 'Installing Arch Linux and desktop packages...'
+mapfile -t EXTRA_PACKAGES < <(grep -Ev '^[[:space:]]*(#|$)' /usr/share/arcos/installer-packages.txt)
+pacstrap -K /mnt base linux linux-firmware grub efibootmgr sudo networkmanager sddm "${{EXTRA_PACKAGES[@]}}"
+cp -a /etc/pacman.conf /mnt/etc/pacman.conf
+genfstab -U /mnt >> /mnt/etc/fstab
+
+progress 'Installing ArcOS desktop files...'
+mkdir -p /mnt/usr/local/bin /mnt/usr/local/lib/arcos /mnt/usr/share
+cp -a /usr/local/bin/arcos-* /mnt/usr/local/bin/
+cp -a /usr/local/lib/arcos/. /mnt/usr/local/lib/arcos/
+for path in \\
+    /usr/share/arcos /usr/share/fuzion /usr/share/backgrounds/arcos-sonora \\
+    /usr/share/color-schemes/ArcOSDark.colors /usr/share/color-schemes/ArcOSLight.colors \\
+    /usr/share/icons/ArcOS-Sonora /usr/share/plymouth/themes/fuzion \\
+    /usr/share/plasma/plasmoids/org.arcos.* \\
+    /usr/share/plasma/look-and-feel/org.arcos.desktop \\
+    /usr/share/sddm/themes/arcos-sonora \\
+    /usr/share/applications/org.arcos.*.desktop; do
+    if [ -e "$path" ]; then
+        mkdir -p "/mnt$(dirname "$path")"
+        cp -a "$path" "/mnt$(dirname "$path")/"
+    fi
+done
+cp -a /etc/os-release /mnt/etc/os-release
+mkdir -p /mnt/etc/sddm.conf.d /mnt/etc/xdg
+cp -a /etc/sddm.conf.d/20-arcos-theme.conf /mnt/etc/sddm.conf.d/
+cp -a /etc/xdg/mimeapps.list /mnt/etc/xdg/
+mkdir -p /mnt/etc/skel
+cp -a /etc/skel/. /mnt/etc/skel/
+
+progress 'Configuring account, language, and boot...'
+arch-chroot /mnt /usr/bin/env USER_NAME="$USER_NAME" FULL_NAME="$FULL_NAME" HOST_NAME="$HOST_NAME" \\
+    TIME_ZONE="$TIME_ZONE" LOCALE="$LOCALE" DISK="$DISK" /bin/bash -e <<'CHROOT'
+echo "$HOST_NAME" > /etc/hostname
+ln -sf "/usr/share/zoneinfo/$TIME_ZONE" /etc/localtime
+sed -i "s/^#$LOCALE UTF-8/$LOCALE UTF-8/" /etc/locale.gen
+printf 'LANG=%s\\n' "$LOCALE" > /etc/locale.conf
+locale-gen
+useradd -m -G wheel -c "$FULL_NAME" "$USER_NAME"
+printf '%%wheel ALL=(ALL:ALL) ALL\\n' > /etc/sudoers.d/10-wheel
+chmod 0440 /etc/sudoers.d/10-wheel
+systemctl enable NetworkManager.service sddm.service bluetooth.service power-profiles-daemon.service
+mkdir -p /etc/plymouth
+printf '[Daemon]\\nTheme=fuzion\\nShowDelay=0\\n' > /etc/plymouth/plymouthd.conf
+python3 - <<'PY'
+import re
+path = "/etc/mkinitcpio.conf"
+text = open(path, encoding="utf-8").read()
+match = re.search(r"(?m)^(\\s*HOOKS=\\()(.*?)(\\)\\s*(?:#.*)?)$", text)
+if not match:
+    raise SystemExit("No HOOKS array found in /etc/mkinitcpio.conf")
+hooks = match.group(2).split()
+if "plymouth" not in hooks:
+    anchor = "kms" if "kms" in hooks else "udev"
+    if anchor not in hooks:
+        raise SystemExit("No kms/udev hook found in /etc/mkinitcpio.conf")
+    hooks.insert(hooks.index(anchor) + 1, "plymouth")
+    text = text[:match.start()] + match.group(1) + " ".join(hooks) + match.group(3) + text[match.end():]
+    open(path, "w", encoding="utf-8").write(text)
+PY
+mkinitcpio -P
+sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&quiet splash /' /etc/default/grub
+if [ -d /sys/firmware/efi ]; then
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS --removable
+else
+    grub-install --target=i386-pc "$DISK"
+fi
+grub-mkconfig -o /boot/grub/grub.cfg
+CHROOT
+
+IFS= read -r INSTALL_PASSWORD
+printf '%s:%s\\n' "$USER_NAME" "$INSTALL_PASSWORD" | arch-chroot /mnt chpasswd
+unset INSTALL_PASSWORD
+umount -R /mnt
+progress 'Installation complete.'
+"""
 
 
 class InstallerWindow(Adw.ApplicationWindow):
@@ -263,13 +395,18 @@ class InstallerWindow(Adw.ApplicationWindow):
         box.append(sub)
 
         self.disk_group = Adw.PreferencesGroup()
-        disks = list_disks()
+        self.disk_detection_error = ""
+        try:
+            disks = list_disks()
+        except RuntimeError as exc:
+            disks = []
+            self.disk_detection_error = str(exc)
         self.disk_radios = []
         first_radio = None
         if not disks:
             self.disk_group.add(Adw.ActionRow(
-                title="No disks detected",
-                subtitle="Attach a drive (or run with --dry-run to preview).",
+                title="Disk detection failed" if self.disk_detection_error else "No install disks detected",
+                subtitle=self.disk_detection_error or "Attach an unmounted drive (or run with --dry-run to preview).",
             ))
         else:
             for d in disks:
@@ -287,6 +424,9 @@ class InstallerWindow(Adw.ApplicationWindow):
                 row.set_activatable_widget(radio)
                 self.disk_group.add(row)
         box.append(self.disk_group)
+        self.disk_err = Gtk.Label(label="")
+        self.disk_err.set_halign(Gtk.Align.START)
+        box.append(self.disk_err)
 
         self.stack.add_named(self._wrap_page(box), "disk")
 
@@ -362,6 +502,12 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.progress.set_show_text(True)
         box.append(self.progress)
 
+        self.install_return_btn = Gtk.Button(label="Return to summary")
+        self.install_return_btn.set_halign(Gtk.Align.CENTER)
+        self.install_return_btn.set_visible(False)
+        self.install_return_btn.connect("clicked", lambda _: self.show_page(4))
+        box.append(self.install_return_btn)
+
         self.stack.add_named(self._wrap_page(box), "installing")
 
     # ---------------- 7. Done ----------------
@@ -409,11 +555,21 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def go_next(self, _btn):
         if self.page_idx == 2 and not self.selected_disk and not DRY_RUN:
+            self.disk_err.set_text(
+                self.disk_detection_error or
+                "No unmounted install disk is available. Connect a disk or unmount one and retry."
+            )
             return
         if self.page_idx == 3:
             self.full_name = self.name_entry.get_text().strip() or "ArcOS User"
             self.username = slugify_user(self.user_entry.get_text().strip() or self.full_name)
             self.hostname = self.host_entry.get_text().strip() or "arcos-sonora"
+            if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", self.hostname):
+                self.account_err.set_text("Computer name must contain only letters, numbers, and hyphens.")
+                return
+            if self.username == "root":
+                self.account_err.set_text("Please choose a different username.")
+                return
             p1, p2 = self.pass_entry.get_text(), self.pass2_entry.get_text()
             if len(p1) < 4:
                 self.account_err.set_text("Please choose a password of at least 4 characters.")
@@ -425,6 +581,7 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.account_err.set_text("")
         if self.page_idx == 4:
             self.show_page(5)
+            self.install_return_btn.set_visible(False)
             threading.Thread(target=self.run_install, daemon=True).start()
             return
         self.show_page(self.page_idx + 1)
@@ -434,40 +591,84 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def run_install(self):
         import time
-        steps = [
-            (0.15, "Preparing disk partitions..."),
-            (0.35, "Formatting filesystem..."),
-            (0.60, "Copying ArcOS Sonora files..."),
-            (0.80, "Configuring account, language & time zone..."),
-            (0.95, "Installing bootloader..."),
-            (1.00, "Finishing up..."),
-        ]
-        if DRY_RUN or not self.selected_disk:
+        if DRY_RUN:
+            steps = [
+                (0.15, "Preparing disk partitions..."),
+                (0.35, "Formatting filesystem..."),
+                (0.60, "Installing Arch Linux and desktop packages..."),
+                (0.80, "Configuring account, language & time zone..."),
+                (0.95, "Installing bootloader..."),
+                (1.00, "Finishing up..."),
+            ]
             for frac, msg in steps:
                 self.set_progress(frac, f"[Preview] {msg}")
                 time.sleep(0.55)
             GLib.idle_add(lambda: (self.show_page(6), False)[1])
             return
 
-        # Real installation path (root required)
-        disk = self.selected_disk["path"]
-        p_efi = f"{disk}p1" if "nvme" in disk or "mmcblk" in disk else f"{disk}1"
-        p_root = f"{disk}p2" if "nvme" in disk or "mmcblk" in disk else f"{disk}2"
-        cmds = [
-            (0.15, "Preparing disk partitions...", f"parted -s {disk} mklabel gpt mkpart ESP fat32 1MiB 513MiB set 1 esp on mkpart primary ext4 513MiB 100%"),
-            (0.35, "Formatting filesystem...", f"mkfs.fat -F32 {p_efi} && mkfs.ext4 -F {p_root}"),
-            (0.55, "Copying ArcOS Sonora files...", f"mkdir -p /mnt && mount {p_root} /mnt && mkdir -p /mnt/boot/efi && mount {p_efi} /mnt/boot/efi && cp -ax / /mnt 2>/dev/null || true"),
-            (0.80, "Configuring account, language & time zone...", f"echo {self.hostname} > /mnt/etc/hostname && ln -sf /usr/share/zoneinfo/{self.timezone} /mnt/etc/localtime && arch-chroot /mnt useradd -m -G wheel -c '{self.full_name}' {self.username} && echo '{self.username}:{self.password}' | arch-chroot /mnt chpasswd"),
-            (0.95, "Installing bootloader...", f"arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS 2>/dev/null || true && arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg 2>/dev/null || true"),
-        ]
-        for frac, msg, cmd in cmds:
-            self.set_progress(frac, msg)
-            rc = subprocess.call(["pkexec", "sh", "-c", cmd])
-            if rc != 0:
-                self.set_progress(frac, f"Step failed (exit {rc}). Check installer logs.")
-                return
-        self.set_progress(1.0, "Done!")
+        if not self.selected_disk:
+            self._installation_failed("No install disk is available.")
+            return
+
+        script = build_install_script(
+            self.selected_disk["path"], self.username, self.full_name,
+            self.hostname, self.timezone, self.locale,
+        )
+        log_path = os.path.expanduser("~/.cache/arcos/installer.log")
+        self.set_progress(0.05, "Requesting administrator permission...")
+        try:
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            process = subprocess.Popen(
+                ["pkexec", "/usr/bin/bash", "-c", script],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, bufsize=1,
+            )
+            if process.stdin is None or process.stdout is None:
+                raise OSError("Installer process pipes could not be opened.")
+            try:
+                process.stdin.write(self.password + "\n")
+            except BrokenPipeError:
+                pass
+            process.stdin.close()
+            recent_output = []
+            with open(log_path, "w", encoding="utf-8") as log:
+                for line in process.stdout:
+                    log.write(line)
+                    log.flush()
+                    line = line.rstrip()
+                    if line.startswith("ARCOS_PROGRESS:"):
+                        message = line.split(":", 1)[1]
+                        progress = {
+                            "Creating disk layout...": 0.15,
+                            "Installing Arch Linux and desktop packages...": 0.45,
+                            "Installing ArcOS desktop files...": 0.70,
+                            "Configuring account, language, and boot...": 0.90,
+                            "Installation complete.": 1.0,
+                        }.get(message, 0.05)
+                        self.set_progress(progress, message)
+                    elif line:
+                        recent_output.append(line)
+                        recent_output = recent_output[-4:]
+            result = process.wait()
+        except OSError as exc:
+            self._installation_failed(f"Could not start the installer: {exc}")
+            return
+
+        if result:
+            details = " ".join(recent_output)
+            message = f"Installation failed (exit {result})."
+            if details:
+                message += f" {details}"
+            message += f" Full log: {log_path}"
+            self._installation_failed(message)
+            return
+
+        self.set_progress(1.0, "Installation complete.")
         GLib.idle_add(lambda: (self.show_page(6), False)[1])
+
+    def _installation_failed(self, message):
+        self.set_progress(0.0, message)
+        GLib.idle_add(lambda: (self.install_return_btn.set_visible(True), False)[1])
 
 
 class InstallerApp(Adw.Application):

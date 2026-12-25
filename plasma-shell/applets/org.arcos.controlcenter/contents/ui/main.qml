@@ -133,7 +133,7 @@ PlasmoidItem {
             "echo bt_on=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')",
             "echo bt_name=$(bluetoothctl devices Connected 2>/dev/null | sed 's/^Device [^ ]* //' | head -n1)",
             "echo vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print int($2*100)}')",
-            "echo bri=$(brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}')",
+            "echo bri=$(brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$5); print $5}')",
             "echo mtitle=$(playerctl metadata --format '{{title}} — {{artist}}' 2>/dev/null | sed 's/ — $//')",
             "echo mstate=$(playerctl status 2>/dev/null)"
         ].join("; ");
@@ -758,7 +758,7 @@ PlasmoidItem {
 
                     QQC2.Switch {
                         checked: root.wifiOn
-                        onToggled: {
+                        onClicked: {
                             root.wifiOn = checked;
                             root.runCmd("nmcli radio wifi " + (checked ? "on" : "off"));
                             if (checked) root.loadWifiList();
@@ -908,7 +908,7 @@ PlasmoidItem {
 
                     QQC2.Switch {
                         checked: root.btOn
-                        onToggled: {
+                        onClicked: {
                             root.btOn = checked;
                             root.runCmd("bluetoothctl power " + (checked ? "on" : "off"));
                             if (checked) root.loadBtList();

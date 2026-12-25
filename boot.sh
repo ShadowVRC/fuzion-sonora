@@ -5,7 +5,7 @@
 echo "==> Boot screen: seamless logo and smooth CPU-friendly animation"
 command -v ffmpeg >/dev/null 2>&1 || pacman -S --noconfirm --needed ffmpeg
 THEME="$AIR/usr/share/plymouth/themes/fuzion"
-mkdir -p "$THEME" "$AIR/etc/plymouth" "$AIR/etc/systemd/system/plymouth-quit.service.d"
+mkdir -p "$THEME" "$AIR/etc/plymouth"
 
 install -m644 "$HERE/boot/logo.png" "$THEME/logo.png"
 # 640x360 @ 15fps (~67 small PNGs) plays smoothly on pure CPU without stuttering.
@@ -44,21 +44,19 @@ sprite = Sprite();
 sprite.SetX(draw_x);
 sprite.SetY(draw_y);
 
-# Pre-scale the logo once and display it immediately (matches frame-1 position/size exactly)
+# Scale only the currently displayed image. Caching every frame at the display's native
+# resolution can consume multiple gigabytes on 4K hardware.
 logo = Image("logo.png");
 if (draw_w != 640 || draw_h != 360) {
     logo = logo.Scale(draw_w, draw_h);
 }
 sprite.SetImage(logo);
 
-# Pre-cache frames in RAM before playback so there is zero disk/decode stall mid-animation
+# Cache decoded source frames at 640x360; scale the selected frame only when displayed.
+# This keeps memory bounded regardless of the monitor's resolution.
 cache = [];
 for (idx = 1; idx <= FRAMES; idx++) {
-    img = Image("frame-" + idx + ".png");
-    if (draw_w != 640 || draw_h != 360) {
-        img = img.Scale(draw_w, draw_h);
-    }
-    cache[idx] = img;
+    cache[idx] = Image("frame-" + idx + ".png");
 }
 
 tick = 0;
@@ -75,17 +73,40 @@ fun refresh() {
     if (i > FRAMES) i = FRAMES;
     if (i == shown) return;
     shown = i;
-    sprite.SetImage(cache[i]);
+    img = cache[i];
+    if (draw_w != 640 || draw_h != 360) {
+        img = img.Scale(draw_w, draw_h);
+    }
+    sprite.SetImage(img);
 }
 Plymouth.SetRefreshFunction(refresh);
 EOF
 
 printf '[Daemon]\nTheme=fuzion\nShowDelay=0\n' > "$AIR/etc/plymouth/plymouthd.conf"
-# Enough time for the seamless logo hold + 4.5s animation to finish smoothly
-printf '[Service]\nExecStartPre=/usr/bin/sleep 5\n' > "$AIR/etc/systemd/system/plymouth-quit.service.d/fuzion.conf"
 
 HOOKS="$AIR/etc/mkinitcpio.conf.d/archiso.conf"
-sed -i -E '/^HOOKS=/ s/\b(udev|systemd)\b/\1 plymouth/' "$HOOKS"
+python3 - "$HOOKS" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+
+match = re.search(r"(?m)^(\s*HOOKS=\()(.*?)(\)\s*(?:#.*)?)$", text)
+if not match:
+    raise SystemExit(f"ERROR: no HOOKS array found in {path}")
+
+hooks = match.group(2).split()
+if "plymouth" not in hooks:
+    anchor = "kms" if "kms" in hooks else "udev" if "udev" in hooks else "systemd" if "systemd" in hooks else None
+    if anchor is None:
+        raise SystemExit(f"ERROR: no udev/systemd hook found in {path}")
+    hooks.insert(hooks.index(anchor) + 1, "plymouth")
+    text = text[:match.start()] + match.group(1) + " ".join(hooks) + match.group(3) + text[match.end():]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+PY
 grep -q '^HOOKS=.*plymouth' "$HOOKS" || { echo "ERROR: could not add the plymouth hook to $HOOKS"; exit 1; }
 
 n=0
