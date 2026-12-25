@@ -1,1 +1,21 @@
-
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Fuzion"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "ArcOS Sonora Spotlight-style application and file launcher",
+        "Icon": "arcos-logo",
+        "Id": "org.arcos.launcher",
+        "License": "GPL-2.0-or-later",
+        "Name": "ArcOS Launcher",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}
