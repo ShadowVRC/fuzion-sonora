@@ -1,8 +1,9 @@
 /*
  * ArcOS Sonora Spotlight Launcher (org.arcos.launcher)
- * Built on KDE Plasma 6 Kicker models (RootModel + RunnerModel).
- * Opens with the Super (Meta) key or from the dock Arc / Search buttons.
- * No AI chat ("Ask Dex") — pure search, apps, and files.
+ * - Single Arc logo button on the dock (Search icon removed)
+ * - Opens with the Super (Meta) key
+ * - Loads every installed system app via /usr/local/bin/arcos-apps (fast JSON)
+ * - Instant search across apps + KRunner results (no scope errors)
  */
 pragma ComponentBehavior: Bound
 
@@ -11,7 +12,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
-import org.kde.plasma.components as PC3
+import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.private.kicker as Kicker
 import org.kde.kirigami as Kirigami
 
@@ -19,18 +20,18 @@ PlasmoidItem {
     id: root
 
     readonly property color accent: "#F28A7B"
-    readonly property color accentDark: "#D96F64"
     readonly property bool isDark: Kirigami.Theme.backgroundColor.r < 0.5
-    readonly property color glassBg: isDark ? Qt.rgba(0.11, 0.13, 0.18, 0.88) : Qt.rgba(0.96, 0.96, 0.95, 0.90)
+    readonly property color glassBg: isDark ? Qt.rgba(0.10, 0.12, 0.17, 0.90) : Qt.rgba(0.96, 0.96, 0.95, 0.92)
     readonly property color cardBg: isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
-    readonly property color cardHover: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.09)
+    readonly property color cardHover: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
     readonly property color borderCol: isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.10)
     readonly property color fgPrimary: isDark ? "#F4F2F1" : "#25242A"
     readonly property color fgMuted: isDark ? "#B5B3BE" : "#6F6D75"
 
+    property string searchQuery: ""
     property string selectedCategory: "All"
     property var allApps: []
-    property var filteredApps: []
+    property var displayApps: []
 
     readonly property var categories: [
         { id: "All", label: "All" },
@@ -46,73 +47,56 @@ PlasmoidItem {
     switchHeight: 500
     preferredRepresentation: compactRepresentation
 
-    Kicker.RootModel {
-        id: rootModel
-        autoPopulate: true
-        appletInterface: root
-        flat: true
-        sorted: true
-        showAllApps: true
-        showAllAppsCategorized: false
-        showRecentApps: false
-        showRecentDocs: false
-        showPowerSession: false
-        showTopLevelItems: true
-
-        onRefreshed: root.rebuildAppList()
+    Plasma5Support.DataSource {
+        id: exec
+        engine: "executable"
+        connectedSources: []
+        onNewData: (sourceName, data) => {
+            if (sourceName === "/usr/local/bin/arcos-apps") {
+                const raw = (data["stdout"] || "").trim();
+                if (raw.length > 0) {
+                    try {
+                        root.allApps = JSON.parse(raw);
+                        root.refreshFilter();
+                    } catch (e) {
+                        console.warn("arcos-apps JSON parse failed:", e);
+                    }
+                }
+            }
+            disconnectSource(sourceName);
+        }
     }
 
     Kicker.RunnerModel {
         id: runnerModel
-        query: searchInput ? searchInput.text : ""
+        query: root.searchQuery
         appletInterface: root
         mergeResults: true
     }
 
-    function classifyApp(name, desc) {
-        const s = (name + " " + desc).toLowerCase();
-        if (/(chrom|firefox|brave|browser|web|surf)/.test(s)) return "Browsers";
-        if (/(discord|mail|chat|messag|slack|teams|telegram|neochat)/.test(s)) return "Communication";
-        if (/(vlc|music|video|audio|photo|image|gwenview|elisa|obs|media|sound|kamoso|camera)/.test(s)) return "Media";
-        if (/(steam|game|lutris|heroic|wine|proton|minecraft|roblox)/.test(s)) return "Games";
-        if (/(code|terminal|konsole|git|editor|kate|python|dev|sdk|studio|vim|neovim)/.test(s)) return "Dev";
-        return "Productivity";
+    function loadApps() {
+        exec.connectSource("/usr/local/bin/arcos-apps");
     }
 
-    function rebuildAppList() {
-        const out = [];
-        // In Plasma 6 Kicker RootModel with flat: true, apps are in the model items
-        const count = rootModel.count;
-        for (let i = 0; i < count; i++) {
-            const idx = rootModel.index(i, 0);
-            const label = String(rootModel.data(idx, Qt.DisplayRole) || "");
-            const desc = String(rootModel.data(idx, Qt.ToolTipRole) || "");
-            const deco = rootModel.data(idx, Qt.DecorationRole);
-            const isSep = label === "" || label === "---";
-            if (!isSep && label !== "All Applications" && label !== "Recent" && label !== "Power / Session") {
-                out.push({
-                    row: i,
-                    name: label,
-                    description: desc,
-                    icon: deco,
-                    category: classifyApp(label, desc)
-                });
-            }
-        }
-        allApps = out;
-        applyCategoryFilter();
-    }
-
-    function applyCategoryFilter() {
-        if (selectedCategory === "All") {
-            filteredApps = allApps;
+    function refreshFilter() {
+        const q = root.searchQuery.trim().toLowerCase();
+        if (q.length > 0) {
+            root.displayApps = root.allApps.filter(a =>
+                a.name.toLowerCase().indexOf(q) !== -1 ||
+                (a.comment && a.comment.toLowerCase().indexOf(q) !== -1) ||
+                (a.category && a.category.toLowerCase().indexOf(q) !== -1)
+            );
+        } else if (root.selectedCategory === "All") {
+            root.displayApps = root.allApps;
         } else {
-            filteredApps = allApps.filter(a => a.category === selectedCategory);
+            root.displayApps = root.allApps.filter(a => a.category === root.selectedCategory);
         }
     }
 
-    function triggerApp(row) {
-        rootModel.trigger(row, "", null);
+    function launchApp(app) {
+        if (!app || !app.exec) return;
+        const safeExec = app.terminal ? ("konsole -e " + app.exec) : app.exec;
+        exec.connectSource("sh -c 'setsid -f " + safeExec.replace(/'/g, "'\\''") + " >/dev/null 2>&1'");
         root.expanded = false;
     }
 
@@ -123,74 +107,50 @@ PlasmoidItem {
         root.expanded = false;
     }
 
+    Component.onCompleted: loadApps()
+
     onExpandedChanged: {
         if (expanded) {
-            searchInput.text = "";
-            selectedCategory = "All";
-            rebuildAppList();
-            searchInput.forceActiveFocus();
+            root.searchQuery = "";
+            root.selectedCategory = "All";
+            if (root.allApps.length === 0) {
+                loadApps();
+            } else {
+                refreshFilter();
+            }
         }
     }
 
-    // Compact dock representation: Arc logo + Search magnifying glass side-by-side
-    compactRepresentation: RowLayout {
-        spacing: 6
-        Layout.preferredHeight: 40
+    // Single Arc logo button on the dock (no duplicate Search icon)
+    compactRepresentation: Item {
+        id: compactRoot
+        implicitWidth: 42
+        implicitHeight: 42
+        Layout.preferredWidth: 42
+        Layout.minimumWidth: 42
+        Layout.maximumWidth: 42
+        Layout.preferredHeight: 42
+        Layout.alignment: Qt.AlignVCenter
 
-        Item {
+        Rectangle {
+            anchors.centerIn: parent
             width: 38
             height: 38
-            Layout.alignment: Qt.AlignVCenter
-
-            Rectangle {
-                anchors.fill: parent
-                radius: 11
-                color: arcHover.hovered ? root.cardHover : "transparent"
-                Behavior on color { ColorAnimation { duration: 120 } }
-            }
-
-            Kirigami.Icon {
-                anchors.centerIn: parent
-                width: 24
-                height: 24
-                source: "file:///usr/share/arcos/logo/arcos-logo.svg"
-            }
-
-            HoverHandler { id: arcHover }
-            TapHandler {
-                onTapped: {
-                    root.selectedCategory = "All";
-                    root.expanded = !root.expanded;
-                }
-            }
+            radius: 12
+            color: arcHover.hovered ? root.cardHover : "transparent"
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
 
-        Item {
-            width: 34
-            height: 38
-            Layout.alignment: Qt.AlignVCenter
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            width: 24
+            height: 24
+            source: "file:///usr/share/arcos/logo/arcos-logo.svg"
+        }
 
-            Rectangle {
-                anchors.fill: parent
-                radius: 11
-                color: searchHover.hovered ? root.cardHover : "transparent"
-                Behavior on color { ColorAnimation { duration: 120 } }
-            }
-
-            Kirigami.Icon {
-                anchors.centerIn: parent
-                width: 18
-                height: 18
-                source: "search"
-                color: root.fgPrimary
-            }
-
-            HoverHandler { id: searchHover }
-            TapHandler {
-                onTapped: {
-                    root.expanded = !root.expanded;
-                }
-            }
+        HoverHandler { id: arcHover }
+        TapHandler {
+            onTapped: root.expanded = !root.expanded
         }
     }
 
@@ -199,8 +159,18 @@ PlasmoidItem {
         id: panel
         Layout.preferredWidth: 680
         Layout.preferredHeight: 500
-        Layout.minimumWidth: 560
-        Layout.minimumHeight: 420
+        Layout.minimumWidth: 540
+        Layout.minimumHeight: 400
+
+        Connections {
+            target: root
+            function onExpandedChanged() {
+                if (root.expanded) {
+                    searchInput.text = "";
+                    searchInput.forceActiveFocus();
+                }
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -215,7 +185,7 @@ PlasmoidItem {
                 anchors.margins: 18
                 spacing: 14
 
-                // Search bar (matching the Spotlight reference video)
+                // Search bar
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
@@ -230,11 +200,12 @@ PlasmoidItem {
                         anchors.rightMargin: 14
                         spacing: 10
 
-                        Kirigami.Icon {
-                            width: 18
-                            height: 18
-                            source: "search"
+                        // Inline magnifying glass glyph (never replaced by a squircle)
+                        Text {
+                            text: "⌕"
                             color: root.fgMuted
+                            font.pixelSize: 20
+                            font.weight: Font.Medium
                         }
 
                         QQC2.TextField {
@@ -248,16 +219,22 @@ PlasmoidItem {
                             font.pixelSize: 16
                             font.weight: Font.Medium
                             selectByMouse: true
+                            focus: true
+
+                            onTextChanged: {
+                                root.searchQuery = text;
+                                root.refreshFilter();
+                            }
 
                             Keys.onEscapePressed: root.expanded = false
                             Keys.onReturnPressed: {
-                                if (text.trim().length > 0 && runnerModel.count > 0) {
+                                if (root.displayApps.length > 0) {
+                                    root.launchApp(root.displayApps[0]);
+                                } else if (root.searchQuery.trim().length > 0 && runnerModel.count > 0) {
                                     const firstGroup = runnerModel.modelForRow(0);
                                     if (firstGroup && firstGroup.count > 0) {
                                         root.triggerRunner(firstGroup, 0);
                                     }
-                                } else if (root.filteredApps.length > 0) {
-                                    root.triggerApp(root.filteredApps[0].row);
                                 }
                             }
                         }
@@ -273,9 +250,9 @@ PlasmoidItem {
                     }
                 }
 
-                // Category filter pills (shown when not typing a search query)
+                // Category filter pills (shown when browsing)
                 Flickable {
-                    visible: searchInput.text.trim().length === 0
+                    visible: root.searchQuery.trim().length === 0
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
                     contentWidth: catRow.width
@@ -297,7 +274,7 @@ PlasmoidItem {
                                 color: active ? root.accent : root.cardBg
                                 border.color: active ? "transparent" : root.borderCol
                                 border.width: 1
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Behavior on color { ColorAnimation { duration: 100 } }
 
                                 Text {
                                     id: pillLabel
@@ -312,7 +289,7 @@ PlasmoidItem {
                                 TapHandler {
                                     onTapped: {
                                         root.selectedCategory = parent.modelData.id;
-                                        root.applyCategoryFilter();
+                                        root.refreshFilter();
                                     }
                                 }
                             }
@@ -323,13 +300,13 @@ PlasmoidItem {
                 // 5-column App Grid (browse mode)
                 GridView {
                     id: appGrid
-                    visible: searchInput.text.trim().length === 0
+                    visible: root.searchQuery.trim().length === 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
                     cellWidth: Math.floor(width / 5)
-                    cellHeight: 98
-                    model: root.filteredApps
+                    cellHeight: 96
+                    model: root.displayApps
 
                     delegate: Item {
                         required property var modelData
@@ -341,18 +318,18 @@ PlasmoidItem {
                             anchors.margins: 4
                             radius: 14
                             color: itemHover.hovered ? root.cardHover : "transparent"
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 90 } }
 
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 7
-                                width: parent.width - 12
+                                spacing: 6
+                                width: parent.width - 10
 
                                 Kirigami.Icon {
                                     Layout.alignment: Qt.AlignHCenter
-                                    width: 48
-                                    height: 48
-                                    source: modelData.icon
+                                    width: 46
+                                    height: 46
+                                    source: modelData.icon || "application-x-executable"
                                 }
 
                                 Text {
@@ -370,33 +347,30 @@ PlasmoidItem {
 
                         HoverHandler { id: itemHover }
                         TapHandler {
-                            onTapped: root.triggerApp(modelData.row)
+                            onTapped: root.launchApp(modelData)
                         }
                     }
                 }
 
-                // Grouped KRunner Search Results (search mode: Applications + Files)
-                ListView {
-                    id: searchList
-                    visible: searchInput.text.trim().length > 0
+                // Search Mode: Instant App Matches + KRunner File/Calc Matches
+                Flickable {
+                    visible: root.searchQuery.trim().length > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    spacing: 10
-                    model: runnerModel
+                    contentWidth: width
+                    contentHeight: searchCol.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    delegate: ColumnLayout {
-                        id: groupCol
-                        required property int index
-                        required property string display
-                        width: searchList.width
-                        spacing: 4
+                    ColumnLayout {
+                        id: searchCol
+                        width: parent.width
+                        spacing: 10
 
-                        readonly property var subModel: runnerModel.modelForRow(index)
-
+                        // Instant app matches
                         Text {
-                            visible: groupCol.subModel && groupCol.subModel.count > 0
-                            text: groupCol.display
+                            visible: root.displayApps.length > 0
+                            text: "Applications"
                             color: root.fgMuted
                             font.family: "Inter"
                             font.pixelSize: 11
@@ -405,18 +379,14 @@ PlasmoidItem {
                         }
 
                         Repeater {
-                            model: groupCol.subModel
+                            model: root.displayApps
                             delegate: Rectangle {
-                                id: resultRow
-                                required property int index
-                                required property string display
-                                required property string description
-                                required property var decoration
+                                id: appRow
+                                required property var modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 48
                                 radius: 12
-                                color: rowHover.hovered ? root.cardHover : root.cardBg
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                                color: aHover.hovered ? root.cardHover : root.cardBg
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -427,28 +397,26 @@ PlasmoidItem {
                                     Kirigami.Icon {
                                         width: 28
                                         height: 28
-                                        source: resultRow.decoration
+                                        source: appRow.modelData.icon || "application-x-executable"
                                     }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 1
-
                                         Text {
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
-                                            text: resultRow.display
+                                            text: appRow.modelData.name
                                             color: root.fgPrimary
                                             font.family: "Inter"
                                             font.pixelSize: 13
                                             font.weight: Font.DemiBold
                                         }
-
                                         Text {
-                                            visible: resultRow.description.length > 0
+                                            visible: !!appRow.modelData.comment
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
-                                            text: resultRow.description
+                                            text: appRow.modelData.comment || ""
                                             color: root.fgMuted
                                             font.family: "Inter"
                                             font.pixelSize: 11
@@ -456,7 +424,7 @@ PlasmoidItem {
                                     }
 
                                     Text {
-                                        visible: rowHover.hovered
+                                        visible: aHover.hovered
                                         text: "↵ open"
                                         color: root.accent
                                         font.family: "Inter"
@@ -465,11 +433,95 @@ PlasmoidItem {
                                     }
                                 }
 
-                                HoverHandler { id: rowHover }
-                                TapHandler {
-                                    onTapped: root.triggerRunner(groupCol.subModel, resultRow.index)
+                                HoverHandler { id: aHover }
+                                TapHandler { onTapped: root.launchApp(appRow.modelData) }
+                            }
+                        }
+
+                        // KRunner results (files, calculator, etc.)
+                        Repeater {
+                            model: runnerModel
+                            delegate: ColumnLayout {
+                                id: groupCol
+                                required property int index
+                                required property string display
+                                Layout.fillWidth: true
+                                spacing: 4
+                                readonly property var subModel: runnerModel.modelForRow(index)
+
+                                Text {
+                                    visible: groupCol.subModel && groupCol.subModel.count > 0 && groupCol.display !== "Applications"
+                                    text: groupCol.display
+                                    color: root.fgMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    Layout.leftMargin: 6
+                                }
+
+                                Repeater {
+                                    model: (groupCol.display !== "Applications") ? groupCol.subModel : null
+                                    delegate: Rectangle {
+                                        id: rRow
+                                        required property int index
+                                        required property string display
+                                        required property string description
+                                        required property var decoration
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 46
+                                        radius: 12
+                                        color: rHover.hovered ? root.cardHover : root.cardBg
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            spacing: 12
+
+                                            Kirigami.Icon {
+                                                width: 24
+                                                height: 24
+                                                source: rRow.decoration
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: rRow.display
+                                                    color: root.fgPrimary
+                                                    font.family: "Inter"
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                }
+                                                Text {
+                                                    visible: rRow.description.length > 0
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: rRow.description
+                                                    color: root.fgMuted
+                                                    font.family: "Inter"
+                                                    font.pixelSize: 11
+                                                }
+                                            }
+                                        }
+
+                                        HoverHandler { id: rHover }
+                                        TapHandler { onTapped: root.triggerRunner(groupCol.subModel, rRow.index) }
+                                    }
                                 }
                             }
+                        }
+
+                        Text {
+                            visible: root.displayApps.length === 0 && runnerModel.count === 0
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 28
+                            text: "No results found"
+                            color: root.fgMuted
+                            font.family: "Inter"
+                            font.pixelSize: 13
                         }
                     }
                 }
