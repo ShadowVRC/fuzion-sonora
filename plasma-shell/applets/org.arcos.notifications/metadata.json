@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Fuzion"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "ArcOS Sonora clock and Notification Center dock widget",
+        "Icon": "preferences-desktop-notification",
+        "Id": "org.arcos.notifications",
+        "License": "GPL-2.0-or-later",
+        "Name": "ArcOS Notifications",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
