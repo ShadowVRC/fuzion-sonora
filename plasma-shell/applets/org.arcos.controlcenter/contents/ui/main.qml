@@ -199,15 +199,16 @@ PlasmoidItem {
         }
     }
 
-    // Performance: only poll while the popup is open
+    // Performance: only poll while the popup is open and user is not dragging a slider
     Timer {
         interval: 4000
         running: root.expanded
         repeat: true
         onTriggered: {
-            if (root.activeView === "main") root.refreshStatus();
+            if (root.activeView === "main" && !root.isDraggingSlider) root.refreshStatus();
         }
     }
+    property bool isDraggingSlider: false
 
     preferredRepresentation: compactRepresentation
 
@@ -477,7 +478,11 @@ PlasmoidItem {
                                     const id = parent.modelData.id;
                                     if (id === "night") {
                                         root.nightLightOn = !root.nightLightOn;
-                                        root.runCmd("busctl --user call org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight preview u " + (root.nightLightOn ? "3500" : "0"));
+                                        if (root.nightLightOn) {
+                                            root.runCmd("busctl --user call org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight preview u 3800");
+                                        } else {
+                                            root.runCmd("busctl --user call org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight stopPreview");
+                                        }
                                     } else if (id === "dnd") {
                                         root.toggleDnd();
                                     } else if (id === "theme") {
@@ -509,25 +514,72 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         spacing: 10
 
-                        Text {
-                            text: root.volumePct === 0 ? "🔇" : "🔊"
-                            color: root.fgPrimary
-                            font.pixelSize: 15
+                        // Crisp vector speaker icon (replaces emoji)
+                        Item {
+                            width: 18
+                            height: 18
+                            // Speaker body
+                            Rectangle {
+                                x: 1; y: 6; width: 4; height: 6; radius: 1
+                                color: root.fgPrimary
+                            }
+                            Canvas {
+                                anchors.fill: parent
+                                property color col: root.fgPrimary
+                                property bool muted: root.volumePct === 0
+                                onColChanged: requestPaint()
+                                onMutedChanged: requestPaint()
+                                onPaint: {
+                                    const ctx = getContext("2d");
+                                    ctx.reset();
+                                    ctx.fillStyle = col;
+                                    ctx.strokeStyle = col;
+                                    ctx.lineWidth = 1.6;
+                                    ctx.lineCap = "round";
+                                    // Cone
+                                    ctx.beginPath();
+                                    ctx.moveTo(4, 6);
+                                    ctx.lineTo(9, 2.5);
+                                    ctx.lineTo(9, 15.5);
+                                    ctx.lineTo(4, 12);
+                                    ctx.closePath();
+                                    ctx.fill();
+                                    if (muted) {
+                                        ctx.beginPath();
+                                        ctx.moveTo(12, 6); ctx.lineTo(17, 12);
+                                        ctx.moveTo(17, 6); ctx.lineTo(12, 12);
+                                        ctx.stroke();
+                                    } else {
+                                        ctx.beginPath();
+                                        ctx.arc(10.5, 9, 3.2, -0.8, 0.8);
+                                        ctx.stroke();
+                                        ctx.beginPath();
+                                        ctx.arc(10.5, 9, 6.0, -0.8, 0.8);
+                                        ctx.stroke();
+                                    }
+                                }
+                            }
                         }
 
                         QQC2.Slider {
                             id: volSlider
                             Layout.fillWidth: true
+                            implicitHeight: 28
+                            interactive: true
                             from: 0
                             to: 100
+                            stepSize: 1
                             value: root.volumePct
+                            onPressedChanged: root.isDraggingSlider = pressed || briSlider.pressed
                             onMoved: {
                                 root.volumePct = Math.round(value);
-                                root.runCmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + (root.volumePct / 100.0).toFixed(2));
+                                root.runCmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + (root.volumePct / 100.0).toFixed(2) + " 2>/dev/null || pactl set-sink-volume @DEFAULT_SINK@ " + root.volumePct + "% 2>/dev/null");
                             }
                             background: Rectangle {
                                 x: volSlider.leftPadding
                                 y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 200
+                                implicitHeight: 10
                                 width: volSlider.availableWidth
                                 height: 10
                                 radius: 5
@@ -542,6 +594,8 @@ PlasmoidItem {
                             handle: Rectangle {
                                 x: volSlider.leftPadding + volSlider.visualPosition * (volSlider.availableWidth - width)
                                 y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 18
+                                implicitHeight: 18
                                 width: 18; height: 18; radius: 9
                                 color: root.accent
                                 border.color: "#ffffff"; border.width: 2
@@ -590,16 +644,22 @@ PlasmoidItem {
                         QQC2.Slider {
                             id: briSlider
                             Layout.fillWidth: true
+                            implicitHeight: 28
+                            interactive: true
                             from: 5
                             to: 100
+                            stepSize: 1
                             value: root.brightnessPct
+                            onPressedChanged: root.isDraggingSlider = pressed || volSlider.pressed
                             onMoved: {
                                 root.brightnessPct = Math.round(value);
-                                root.runCmd("brightnessctl set " + root.brightnessPct + "%");
+                                root.runCmd("brightnessctl set " + root.brightnessPct + "% 2>/dev/null || busctl --user call org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl org.kde.Solid.PowerManagement.Actions.BrightnessControl setBrightness i " + root.brightnessPct + " 2>/dev/null");
                             }
                             background: Rectangle {
                                 x: briSlider.leftPadding
                                 y: briSlider.topPadding + briSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 200
+                                implicitHeight: 10
                                 width: briSlider.availableWidth
                                 height: 10
                                 radius: 5
@@ -614,6 +674,8 @@ PlasmoidItem {
                             handle: Rectangle {
                                 x: briSlider.leftPadding + briSlider.visualPosition * (briSlider.availableWidth - width)
                                 y: briSlider.topPadding + briSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 18
+                                implicitHeight: 18
                                 width: 18; height: 18; radius: 9
                                 color: root.accent
                                 border.color: "#ffffff"; border.width: 2
