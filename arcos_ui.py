@@ -67,7 +67,7 @@ def run(cmd, timeout=8):
 def kwrite(file, group, key, value, val_type=None):
     if not shutil.which("kwriteconfig6"):
         return
-    cmd = ["kwriteconfig6", "--file", file]
+    cmd = ["kwriteconfig6", "--notify", "--file", file]
     for g in (group if isinstance(group, (list, tuple)) else [group]):
         cmd += ["--group", str(g)]
     cmd += ["--key", str(key)]
@@ -168,13 +168,39 @@ def apply_night_light(cfg):
         run(["kwriteconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, "--notify", str(value)])
 
 
+def apply_accent(cfg):
+    colour = C.ACCENTS.get(cfg.get("accent", "coral"), C.ACCENTS["coral"])
+    os.makedirs(C.CFG, exist_ok=True)
+    with open(os.path.join(C.CFG, "accent"), "w", encoding="utf-8") as f:
+        f.write(colour)
+    run(["plasma-apply-colorscheme", "--accent-color", colour])
+
+
 def apply_effects(cfg):
     fx = cfg.get("effects", {})
-    acc = cfg.get("access", {})
-    anim = "0" if (not fx.get("animations", True) or acc.get("reduce_motion", False)) else "0.5"
+    reduce = cfg.get("access", {}).get("reduce_motion", False)
+    anim = "0" if (reduce or not fx.get("animations", True)) else "0.5"
     kwrite("kdeglobals", "KDE", "AnimationDurationFactor", anim)
     kwrite("kwinrc", "Plugins", "blurEnabled", "true" if fx.get("blur", True) else "false", "bool")
+    kwrite("breezerc", "Common", "ShadowSize", "ShadowLarge" if fx.get("shadows", True) else "ShadowNone")
     kwin_reconfigure()
+
+
+def bus_get(path, iface, prop):
+    rc, out = run(["busctl", "--user", "get-property", "org.kde.KWin", path, iface, prop])
+    return out.strip() if rc == 0 else ""
+
+
+def input_devices():
+    """(object path, is_touchpad) for every mouse and touchpad KWin knows about."""
+    base = "/org/kde/KWin/InputDevice"
+    names = re.findall(r'"([^"]+)"', bus_get(base, "org.kde.KWin.InputDeviceManager", "devicesSysNames"))
+    found = []
+    for name in names:
+        path = "%s/%s" % (base, name)
+        if bus_get(path, "org.kde.KWin.InputDevice", "pointer") == "b true":
+            found.append((path, bus_get(path, "org.kde.KWin.InputDevice", "touchpad") == "b true"))
+    return found
 
 
 def apply_input(cfg):
@@ -182,34 +208,54 @@ def apply_input(cfg):
     kwrite("kcminputrc", "Keyboard", "RepeatDelay", int(inp.get("repeat_delay", 600)))
     kwrite("kcminputrc", "Keyboard", "RepeatRate", int(inp.get("repeat_rate", 25)))
     kwrite("kxkbrc", "Layout", "LayoutList", inp.get("kb_layout", "us"))
-    kwrite("kcminputrc", "Mouse", "PointerAcceleration", float(inp.get("sensitivity", 0.0)))
-    kwrite("kcminputrc", "Mouse", "NaturalScroll", "true" if inp.get("natural_scroll") else "false", "bool")
+    kwrite("kxkbrc", "Layout", "Use", "true", "bool")
+    b = lambda v: "true" if v else "false"  # noqa: E731
+    flat = inp.get("accel_profile") == "flat"
+    # KWin keeps mouse settings per device and saves them itself when set this way
+    for path, touchpad in input_devices():
+        natural = inp.get("touchpad_natural_scroll", True) if touchpad else inp.get("natural_scroll", False)
+        values = [("naturalScroll", "b", b(natural)),
+                  ("pointerAcceleration", "d", str(clamp(float(inp.get("sensitivity", 0.0)), -1, 1))),
+                  ("pointerAccelerationProfileFlat" if flat else "pointerAccelerationProfileAdaptive", "b", "true")]
+        if touchpad:
+            values.append(("tapToClick", "b", b(inp.get("tap_to_click", True))))
+        for prop, sig, value in values:
+            run(["busctl", "--user", "set-property", "org.kde.KWin", path, "org.kde.KWin.InputDevice",
+                 prop, sig, "--", value])
     kwin_reconfigure()
 
 
 def apply_power(cfg):
     pw = cfg.get("power", {})
     lock_sec = int(pw.get("lock", 900))
-    if lock_sec <= 0:
-        kwrite("kscreenlockerrc", "Daemon", "Autolock", "false", "bool")
-    else:
-        kwrite("kscreenlockerrc", "Daemon", "Autolock", "true", "bool")
+    kwrite("kscreenlockerrc", "Daemon", "Autolock", "true" if lock_sec > 0 else "false", "bool")
+    if lock_sec > 0:
         kwrite("kscreenlockerrc", "Daemon", "Timeout", max(1, lock_sec // 60))
+    off, sleep = int(pw.get("screen_off", 600)), int(pw.get("suspend", 0))
+    for profile in ("AC", "Battery", "LowBattery"):
+        screen, susp = [profile, "Display"], [profile, "SuspendAndShutdown"]
+        kwrite("powerdevilrc", screen, "TurnOffDisplayWhenIdle", "true" if off > 0 else "false", "bool")
+        if off > 0:
+            kwrite("powerdevilrc", screen, "TurnOffDisplayIdleTimeoutSec", off)
+        kwrite("powerdevilrc", susp, "AutoSuspendAction", 1 if sleep > 0 else 0)
+        if sleep > 0:
+            kwrite("powerdevilrc", susp, "AutoSuspendIdleTimeoutSec", sleep)
+    run(["busctl", "--user", "call", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement",
+         "org.kde.Solid.PowerManagement", "refreshStatus"])
 
 
 def apply_access(cfg):
     acc = cfg.get("access", {})
-    size = int(round(10 * float(acc.get("text_scale", 1.0))))
-    size = int(clamp(size, 8, 18))
-    kwrite("kdeglobals", "General", "font", f"Inter,{size},-1,5,400,0,0,0,0,0")
-    kwrite("kcminputrc", "Mouse", "cursorSize", int(acc.get("cursor_size", 24)))
-    if acc.get("reduce_motion"):
-        kwrite("kdeglobals", "KDE", "AnimationDurationFactor", "0")
-    kwin_reconfigure()
+    size = int(clamp(round(10 * float(acc.get("text_scale", 1.0))), 8, 18))
+    kwrite("kdeglobals", "General", "font", "Inter,%d,-1,5,400,0,0,0,0,0" % size)
+    cursor = int(acc.get("cursor_size", 24))
+    run(["plasma-apply-cursortheme", "--size", str(cursor), "breeze_cursors"])
+    apply_effects(cfg)
 
 
 def apply_all(cfg=None):
     cfg = cfg or load()
+    apply_accent(cfg)
     apply_monitors(cfg)
     apply_night_light(cfg)
     apply_effects(cfg)
@@ -228,7 +274,9 @@ def set_value(dotted_key, value):
         cur = cur[p]
     cur[parts[-1]] = value
     save(cfg)
-    if parts[0] == "night_light":
+    if parts[0] == "accent":
+        apply_accent(cfg)
+    elif parts[0] == "night_light":
         apply_night_light(cfg)
     elif parts[0] in ("monitors", "scale"):
         apply_monitors(cfg)

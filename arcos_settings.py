@@ -931,7 +931,10 @@ class AppearancePage(Page):
         desc = btn.get_font_desc()
         if desc:
             font = desc.to_string()
-            bg(lambda: sh(["gsettings", "set", "org.gnome.desktop.interface", "font-name", font]), None)
+            desc_size = max(8, desc.get_size() // 1024)
+            qt_font = "%s,%d,-1,5,400,0,0,0,0,0" % (desc.get_family(), desc_size)
+            bg(lambda: (sh(["gsettings", "set", "org.gnome.desktop.interface", "font-name", font]),
+                        U.kwrite("kdeglobals", "General", "font", qt_font)), None)
 
 
 
@@ -1239,9 +1242,9 @@ def pk(cmd, timeout=40):
 # ============================================================================ Desktop & effects
 class EffectsPage(Page):
     name, title, icon = "effects", "Desktop & Effects", "preferences-desktop-theme-symbolic"
-    PRESETS = {"Best looks": dict(blur=True, shadows=True, animations=True, rounding=14),
-               "Balanced": dict(blur=True, shadows=False, animations=True, rounding=12),
-               "Fast (virtual machine / older PC)": dict(blur=False, shadows=False, animations=False, rounding=8)}
+    PRESETS = {"Best looks": dict(blur=True, shadows=True, animations=True),
+               "Balanced": dict(blur=True, shadows=False, animations=True),
+               "Fast (virtual machine / older PC)": dict(blur=False, shadows=False, animations=False)}
 
     def build(self):
         e = U.load()["effects"]
@@ -1259,12 +1262,6 @@ class EffectsPage(Page):
             r = switch_row(label, sub, e.get(key, True), lambda on, k=key: self.set_(k, bool(on)))
             g.add(r)
             self.rows[key] = r
-        self.round = Debounce(lambda v: self.set_("rounding", int(v)))
-        self.gap = Debounce(lambda v: self.set_("gap", int(v)))
-        self.border = Debounce(lambda v: self.set_("border", int(v)))
-        g.add(scale_row("Corner roundness", 0, 30, 1, e.get("rounding", 14), lambda v: self.round(v)))
-        g.add(scale_row("Space between windows", 0, 30, 1, e.get("gap", 10), lambda v: self.gap(v)))
-        g.add(scale_row("Window outline", 0, 4, 1, e.get("border", 1), lambda v: self.border(v)))
         self.widget.add(g)
 
     def set_(self, key, value):
@@ -1332,8 +1329,6 @@ class DateTimePage(Page):
         g.add(self.ntp)
         self.zone = combo_row("Time zone", [], 0, self.on_zone, search=True)
         g.add(self.zone)
-        self.clock = switch_row("24-hour clock", "For apps that follow the system setting.", True, self.on_clock)
-        g.add(self.clock)
         self.now = action_row("Now")
         g.add(self.now)
         self.widget.add(g)
@@ -1345,8 +1340,6 @@ class DateTimePage(Page):
         if not self.zones:
             rc, out = sh(["timedatectl", "list-timezones"], 10)
             d["zones"] = out.split() if rc == 0 else []
-        rc, out = sh(["gsettings", "get", "org.gnome.desktop.interface", "clock-format"])
-        d["h24"] = "24h" in out
         return d
 
     def refresh(self):
@@ -1363,7 +1356,6 @@ class DateTimePage(Page):
             self.zone.set_model(Gtk.StringList.new(self.zones))
         if p.get("Timezone") in self.zones:
             self.zone.set_selected(self.zones.index(p["Timezone"]))
-        self.clock.set_active(d["h24"])
         self.now.set_subtitle(GLib.markup_escape_text(p.get("TimeUSec", "")[:30]))
         self.busy = False
 
@@ -1374,10 +1366,6 @@ class DateTimePage(Page):
     def on_zone(self, i):
         if not self.busy and 0 <= i < len(self.zones):
             bg(lambda: pk(["timedatectl", "set-timezone", self.zones[i]]), lambda _r: self.refresh())
-
-    def on_clock(self, on):
-        if not self.busy:
-            sh(["gsettings", "set", "org.gnome.desktop.interface", "clock-format", "24h" if on else "12h"])
 
 
 # ============================================================================ Language & region
@@ -1526,7 +1514,6 @@ class AccessPage(Page):
         cur = Debounce(lambda v: U.set_value("access.cursor_size", int(v)))
         g.add(scale_row("Text size", 0.8, 2.0, 0.05, a.get("text_scale", 1.0), lambda v: txt(v), "For apps that follow the system setting"))
         g.add(scale_row("Pointer size", 16, 64, 4, a.get("cursor_size", 24), lambda v: cur(v)))
-        g.add(switch_row("High contrast", None, a.get("high_contrast"), lambda on: U.set_value("access.high_contrast", bool(on))))
         self.widget.add(g)
         m = make_group("Motion")
         m.add(switch_row("Reduce motion", "Turns off most animations.", a.get("reduce_motion"),

@@ -168,7 +168,7 @@ mount "$P2" /mnt/boot/efi
 
 progress 'Installing Arch Linux and desktop packages...'
 mapfile -t EXTRA_PACKAGES < <(grep -Ev '^[[:space:]]*(#|$)' /usr/share/arcos/installer-packages.txt)
-pacstrap -C "$PACMAN_CONF" -K /mnt base linux linux-firmware grub efibootmgr sudo networkmanager sddm "${{EXTRA_PACKAGES[@]}}"
+pacstrap -C "$PACMAN_CONF" -K /mnt base linux linux-firmware grub efibootmgr sudo networkmanager sddm amd-ucode intel-ucode "${{EXTRA_PACKAGES[@]}}"
 cp "$PACMAN_CONF" /mnt/etc/pacman.conf
 chmod 644 /mnt/etc/pacman.conf
 genfstab -U /mnt >> /mnt/etc/fstab
@@ -197,6 +197,8 @@ cp -a /etc/os-release /mnt/etc/os-release
 mkdir -p /mnt/etc/sddm.conf.d /mnt/etc/xdg
 cp -a /etc/sddm.conf.d/20-arcos-theme.conf /mnt/etc/sddm.conf.d/
 cp -a /etc/xdg/mimeapps.list /mnt/etc/xdg/
+mkdir -p /mnt/etc/pacman.d/hooks
+cp -a /etc/pacman.d/hooks/zz-arcos-clean.hook /mnt/etc/pacman.d/hooks/
 mkdir -p /mnt/etc/skel
 cp -a /etc/skel/. /mnt/etc/skel/
 
@@ -232,6 +234,7 @@ if "plymouth" not in hooks:
     open(path, "w", encoding="utf-8").write(text)
 PY
 mkinitcpio -P
+/usr/local/bin/arcos-clean-defaults
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&quiet splash /' /etc/default/grub
 if [ -d /sys/firmware/efi ]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS --removable

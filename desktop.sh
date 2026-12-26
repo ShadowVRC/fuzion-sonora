@@ -133,6 +133,41 @@ for n in systemsettings kdesystemsettings; do
     > "$AIR/usr/local/share/applications/$n.desktop"
 done
 
+# Keep only ArcOS looks: remove the extra KDE themes and wallpapers, and hide KDE's own helper apps.
+# A pacman hook repeats this after updates so they do not come back.
+echo "==> Removing extra KDE themes, wallpapers and menu entries"
+mkdir -p "$AIR/etc/pacman.d/hooks"
+cat > "$BIN/arcos-clean-defaults" <<'EOF'
+#!/bin/sh
+rm -rf /usr/share/wallpapers/* \
+  /usr/share/sddm/themes/breeze /usr/share/sddm/themes/elarun /usr/share/sddm/themes/maldives /usr/share/sddm/themes/maya \
+  /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop \
+  /usr/share/plasma/desktoptheme/breeze-light /usr/share/plasma/desktoptheme/breeze-dark \
+  /usr/share/color-schemes/Breeze*.colors
+mkdir -p /usr/local/share/applications
+for n in org.kde.kinfocenter org.kde.plasma-welcome org.kde.khelpcenter org.kde.kmenuedit org.kde.discover org.kde.plasma.emojier; do
+  [ -f "/usr/share/applications/$n.desktop" ] || continue
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\nNoDisplay=true\n' "$n" > "/usr/local/share/applications/$n.desktop"
+done
+exit 0
+EOF
+cat > "$AIR/etc/pacman.d/hooks/zz-arcos-clean.hook" <<'EOF'
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/wallpapers/*
+Target = usr/share/sddm/themes/*
+Target = usr/share/plasma/*
+Target = usr/share/color-schemes/*
+Target = usr/share/applications/*
+
+[Action]
+Description = Keeping only the ArcOS Sonora themes
+When = PostTransaction
+Exec = /bin/sh /usr/local/bin/arcos-clean-defaults
+EOF
+
 echo "==> Installing fast app-discovery helper (arcos-apps) for Spotlight launcher"
 cat > "$BIN/arcos-apps" <<'EOF'
 #!/usr/bin/env python3
@@ -361,7 +396,7 @@ SESSION=$(basename "$SESSION_FILE" .desktop)
 echo "    session: $SESSION"
 printf '[Autologin]\nUser=liveuser\nSession=%s\nRelogin=true\n' "$SESSION" > "$AIR/etc/sddm.conf.d/10-autologin.conf"
 
-for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer arcos-cc systemsettings kcmshell6; do
+for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer arcos-cc systemsettings kcmshell6 arcos-clean-defaults; do
   echo "file_permissions+=([\"/usr/local/bin/$s\"]=\"0:0:755\")" >> "$PROFILE/profiledef.sh"
 done
 source "$HERE/boot.sh"
