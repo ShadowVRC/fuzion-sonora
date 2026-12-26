@@ -113,11 +113,8 @@ PlasmoidItem {
         if (expanded) {
             root.searchQuery = "";
             root.selectedCategory = "All";
-            if (root.allApps.length === 0) {
-                loadApps();
-            } else {
-                refreshFilter();
-            }
+            refreshFilter();
+            loadApps(); // picks up apps installed since the last time
         }
     }
 
