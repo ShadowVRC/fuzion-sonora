@@ -68,8 +68,22 @@ PlasmoidItem {
     }
 
     function clearAll() {
-        historyModel.clear(NotificationManager.Notifications.ClearHistory);
+        for (let i = historyModel.count - 1; i >= 0; i--)
+            historyModel.close(historyModel.index(i, 0));
+        historyModel.clear(NotificationManager.Notifications.ClearExpired);
     }
+
+    property NotificationPopups popups: NotificationPopups {
+        cardColor: root.isDark ? Qt.rgba(0.11, 0.13, 0.18, 0.96) : Qt.rgba(0.97, 0.97, 0.96, 0.97)
+        borderColor: root.borderCol
+        fgPrimary: root.fgPrimary
+        fgMuted: root.fgMuted
+        accent: root.accent
+        defaultTimeout: notifSettings.popupTimeout > 0 ? notifSettings.popupTimeout : 5000
+        suppressed: root.expanded || root.dndOn
+        onFiled: root.filedCount++
+    }
+    property int filedCount: 0
 
     Timer {
         interval: 15000
@@ -123,6 +137,7 @@ PlasmoidItem {
         }
 
         Rectangle {
+            id: unreadDot
             visible: historyModel.unreadNotificationsCount > 0 && !root.dndOn
             width: 7
             height: 7
@@ -132,6 +147,18 @@ PlasmoidItem {
             anchors.right: parent.right
             anchors.topMargin: 4
             anchors.rightMargin: 4
+        }
+
+        Connections {
+            target: root
+            function onFiledCountChanged() {
+                if (Kirigami.Units.longDuration > 0) pulse.restart();
+            }
+        }
+        SequentialAnimation {
+            id: pulse
+            NumberAnimation { target: unreadDot; property: "scale"; to: 1.8; duration: 110; easing.type: Easing.OutCubic }
+            NumberAnimation { target: unreadDot; property: "scale"; to: 1; duration: 180; easing.type: Easing.OutCubic }
         }
 
         HoverHandler { id: cHover }
@@ -211,6 +238,17 @@ PlasmoidItem {
                     spacing: 10
                     model: historyModel
 
+                    add: Transition {
+                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.longDuration > 0 ? 180 : 0 }
+                    }
+                    remove: Transition {
+                        NumberAnimation { property: "opacity"; to: 0; duration: Kirigami.Units.longDuration > 0 ? 150 : 0 }
+                    }
+                    displaced: Transition {
+                        NumberAnimation { property: "y"; duration: Kirigami.Units.longDuration > 0 ? 200 : 0; easing.type: Easing.OutCubic }
+                        NumberAnimation { property: "opacity"; to: 1; duration: 100 }
+                    }
+
                     delegate: Rectangle {
                         id: card
                         required property int index
@@ -265,7 +303,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 text: card.body
-                                textFormat: Text.PlainText
+                                textFormat: Text.StyledText
                                 color: root.fgMuted
                                 font.family: "Inter"
                                 font.pixelSize: 12
