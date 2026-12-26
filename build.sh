@@ -349,6 +349,9 @@ find "$SYS" \( -name 'systemd-networkd*' -o -name 'iwd.service' \) -prune -exec 
 
 ln -sf /usr/lib/systemd/system/graphical.target       "$SYS/default.target"
 ln -sf /usr/lib/systemd/system/sddm.service           "$SYS/display-manager.service"
+# Archiso can boot the multi-user target directly, bypassing graphical.target. Start
+# SDDM from both targets so the live desktop is still brought up in that case.
+ln -sf /usr/lib/systemd/system/sddm.service           "$SYS/multi-user.target.wants/sddm.service"
 ln -sf /usr/lib/systemd/system/NetworkManager.service "$SYS/multi-user.target.wants/NetworkManager.service"
 ln -sf /usr/lib/systemd/system/bluetooth.service      "$SYS/bluetooth.target.wants/bluetooth.service"
 ln -sf /usr/lib/systemd/system/vboxservice.service    "$SYS/multi-user.target.wants/vboxservice.service"
