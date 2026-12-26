@@ -46,6 +46,10 @@ PlasmoidItem {
     property bool mediaPlaying: false
 
     // Sub-view lists
+    property bool wifiAvailable: false
+    property bool btAvailable: false
+    property bool brightnessAvailable: false
+    property string listMessage: ""
     property var wifiList: []
     property var btList: []
     property var sinkList: []
@@ -65,116 +69,68 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: []
         onNewData: (sourceName, data) => {
-            const out = (data["stdout"] || "").trim();
-            if (sourceName.indexOf("__arcos_cc_status__") !== -1) {
-                for (const line of out.split("\n")) {
-                    const eq = line.indexOf("=");
-                    if (eq < 0) continue;
-                    const k = line.slice(0, eq);
-                    const v = line.slice(eq + 1);
-                    if (k === "wifi_on") root.wifiOn = (v === "enabled");
-                    else if (k === "wifi_name") root.wifiName = v || (root.wifiOn ? "Not connected" : "Off");
-                    else if (k === "bt_on") root.btOn = (v === "yes");
-                    else if (k === "bt_name") root.btName = v || (root.btOn ? "On" : "Off");
-                    else if (k === "vol") { const n = parseInt(v, 10); if (!isNaN(n)) root.volumePct = n; }
-                    else if (k === "bri") { const n = parseInt(v, 10); if (!isNaN(n)) root.brightnessPct = n; }
-                    else if (k === "mtitle") root.mediaTitle = v || "Nothing playing";
-                    else if (k === "mstate") root.mediaPlaying = (v === "Playing");
-                }
-            } else if (sourceName.indexOf("__arcos_wifi_list__") !== -1) {
-                const seen = {};
-                const rows = [];
-                for (const line of out.split("\n")) {
-                    if (!line || line === "__arcos_wifi_list__") continue;
-                    const parts = line.split(":");
-                    if (parts.length < 4) continue;
-                    const inUse = parts[0] === "*";
-                    const ssid = parts[1];
-                    const sig = parts[2] || "0";
-                    const sec = parts.slice(3).join(":");
-                    if (!ssid || seen[ssid]) continue;
-                    seen[ssid] = true;
-                    rows.push({ ssid: ssid, signal: parseInt(sig, 10) || 0, security: sec, active: inUse });
-                }
-                rows.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
-                root.wifiList = rows;
-            } else if (sourceName.indexOf("__arcos_bt_list__") !== -1) {
-                const rows = [];
-                for (const line of out.split("\n")) {
-                    if (!line || line === "__arcos_bt_list__") continue;
-                    const parts = line.split("|");
-                    if (parts.length < 3) continue;
-                    rows.push({ mac: parts[0], name: parts[1], connected: parts[2] === "yes" });
-                }
-                root.btList = rows;
-            } else if (sourceName.indexOf("__arcos_sink_list__") !== -1) {
-                const rows = [];
-                for (const line of out.split("\n")) {
-                    if (!line || line === "__arcos_sink_list__") continue;
-                    const parts = line.split("|");
-                    if (parts.length < 3) continue;
-                    rows.push({ id: parts[0], name: parts[1], active: parts[2] === "*" });
-                }
-                root.sinkList = rows;
-            }
             disconnectSource(sourceName);
+            const out = (data["stdout"] || "").trim();
+            if (sourceName.indexOf("arcos-cc") < 0 || out.length === 0) return;
+            try {
+                root.applyReply(JSON.parse(out));
+            } catch (e) {
+                console.warn("arcos-cc:", e, data["stderr"]);
+            }
         }
+    }
+
+    function applyReply(d) {
+        if (d.kind === "status") {
+            root.wifiAvailable = d.wifiAvailable;
+            root.wifiOn = d.wifiOn;
+            root.wifiName = d.wifiName || "Not connected";
+            root.btAvailable = d.btAvailable;
+            root.btOn = d.btOn;
+            root.btName = d.btName || "On";
+            root.nightLightOn = d.nightLight;
+            root.brightnessAvailable = d.brightness >= 0;
+            if (!root.isDraggingSlider) {
+                if (d.volume >= 0) root.volumePct = d.muted ? 0 : d.volume;
+                if (d.brightness >= 0) root.brightnessPct = d.brightness;
+            }
+            root.mediaTitle = d.mediaTitle || "Nothing playing";
+            root.mediaPlaying = d.mediaPlaying;
+            return;
+        }
+        root.listMessage = d.message || "";
+        if (d.kind === "wifi") root.wifiList = d.rows;
+        else if (d.kind === "bt") root.btList = d.rows;
+        else if (d.kind === "sinks") root.sinkList = d.rows;
+    }
+
+    function shellQuote(s) {
+        return "'" + String(s).replace(/'/g, "'\\''") + "'";
     }
 
     function runCmd(cmd) {
         exec.connectSource(cmd);
     }
 
-    function refreshStatus() {
-        const s = [
-            "echo __arcos_cc_status__",
-            "echo wifi_on=$(nmcli radio wifi 2>/dev/null || echo disabled)",
-            "echo wifi_name=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}')",
-            "echo bt_on=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')",
-            "echo bt_name=$(bluetoothctl devices Connected 2>/dev/null | sed 's/^Device [^ ]* //' | head -n1)",
-            "echo vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print int($2*100)}')",
-            "echo bri=$(brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$5); print $5}')",
-            "echo mtitle=$(playerctl metadata --format '{{title}} — {{artist}}' 2>/dev/null | sed 's/ — $//')",
-            "echo mstate=$(playerctl status 2>/dev/null)"
-        ].join("; ");
-        runCmd("sh -c '" + s + "'");
+    function cc(...args) {
+        runCmd("/usr/local/bin/arcos-cc " + args.map(shellQuote).join(" "));
     }
 
-    function loadWifiList() {
-        runCmd("sh -c 'echo __arcos_wifi_list__; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null'");
+    // Apps are started detached, so the button still works while the app is open
+    function launch(cmd) {
+        root.expanded = false;
+        runCmd("setsid -f " + cmd + " >/dev/null 2>&1");
     }
 
-    function loadBtList() {
-        const cmd = "sh -c 'echo __arcos_bt_list__; bluetoothctl devices 2>/dev/null | while read -r _ mac name; do "
-                  + "conn=$(bluetoothctl info \"$mac\" 2>/dev/null | awk \"/Connected:/{print \\$2; exit}\"); "
-                  + "echo \"$mac|$name|${conn:-no}\"; done'";
-        runCmd(cmd);
-    }
-
-    function loadSinkList() {
-        // Output devices (speakers/sinks) ONLY — never microphones/sources
-        const cmd = "python3 -c '\n"
-                  + "import re, subprocess\n"
-                  + "print(\"__arcos_sink_list__\")\n"
-                  + "out = subprocess.getoutput(\"wpctl status 2>/dev/null\")\n"
-                  + "in_sinks = False\n"
-                  + "for line in out.splitlines():\n"
-                  + "    if \"Sinks:\" in line: in_sinks = True; continue\n"
-                  + "    if in_sinks:\n"
-                  + "        if not line.strip() or any(h in line for h in (\"Sources:\", \"Sink endpoints:\", \"Filters:\", \"Streams:\", \"Video\")):\n"
-                  + "            if \"Sources:\" in line or \"Video\" in line or \"Filters:\" in line or \"Streams:\" in line: break\n"
-                  + "            continue\n"
-                  + "        m = re.search(r\"(\\*?)\\s*(\\d+)\\.\\s+([^\\[]+)\", line)\n"
-                  + "        if m:\n"
-                  + "            star, sid, name = m.group(1), m.group(2), m.group(3).strip()\n"
-                  + "            print(f\"{sid}|{name}|{star}\")\n"
-                  + "'";
-        runCmd(cmd);
-    }
+    function refreshStatus() { cc("status"); }
+    function loadWifiList() { cc("wifi"); }
+    function loadBtList() { cc("bt"); }
+    function loadSinkList() { cc("sinks"); }
 
     function openSubView(viewName) {
         root.activeView = viewName;
         root.pendingWifiSsid = "";
+        root.listMessage = "";
         if (viewName === "wifi") loadWifiList();
         else if (viewName === "bluetooth") loadBtList();
         else if (viewName === "sound") loadSinkList();
@@ -297,8 +253,7 @@ PlasmoidItem {
                         HoverHandler { id: setHover }
                         TapHandler {
                             onTapped: {
-                                root.expanded = false;
-                                root.runCmd("/usr/local/bin/arcos-settings");
+                                root.launch("/usr/local/bin/arcos-settings");
                             }
                         }
                     }
@@ -312,7 +267,7 @@ PlasmoidItem {
                         TapHandler {
                             onTapped: {
                                 root.expanded = false;
-                                root.runCmd("qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptAll");
+                                root.runCmd("busctl --user call org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt promptAll");
                             }
                         }
                     }
@@ -357,7 +312,7 @@ PlasmoidItem {
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: root.wifiOn ? root.wifiName : "Off"
+                                    text: !root.wifiAvailable ? "No adapter" : root.wifiOn ? root.wifiName : "Off"
                                     color: root.wifiOn ? Qt.rgba(0.09, 0.1, 0.15, 0.78) : root.fgMuted
                                     font.family: "Inter"
                                     font.pixelSize: 11
@@ -409,7 +364,7 @@ PlasmoidItem {
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: root.btName
+                                    text: !root.btAvailable ? "No adapter" : root.btOn ? root.btName : "Off"
                                     color: root.btOn ? Qt.rgba(0.09, 0.1, 0.15, 0.78) : root.fgMuted
                                     font.family: "Inter"
                                     font.pixelSize: 11
@@ -478,18 +433,13 @@ PlasmoidItem {
                                     const id = parent.modelData.id;
                                     if (id === "night") {
                                         root.nightLightOn = !root.nightLightOn;
-                                        if (root.nightLightOn) {
-                                            root.runCmd("busctl --user call org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight preview u 3800");
-                                        } else {
-                                            root.runCmd("busctl --user call org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight stopPreview");
-                                        }
+                                        root.cc("night", root.nightLightOn ? "on" : "off");
                                     } else if (id === "dnd") {
                                         root.toggleDnd();
                                     } else if (id === "theme") {
                                         root.runCmd("/usr/local/bin/arcos-theme toggle");
                                     } else if (id === "shot") {
-                                        root.expanded = false;
-                                        root.runCmd("spectacle");
+                                        root.launch("spectacle");
                                     }
                                 }
                             }
@@ -565,15 +515,19 @@ PlasmoidItem {
                             id: volSlider
                             Layout.fillWidth: true
                             implicitHeight: 28
-                            interactive: true
                             from: 0
                             to: 100
                             stepSize: 1
-                            value: root.volumePct
+
+                            Binding on value {
+                                when: !volSlider.pressed
+                                value: root.volumePct
+                                restoreMode: Binding.RestoreNone
+                            }
                             onPressedChanged: root.isDraggingSlider = pressed || briSlider.pressed
                             onMoved: {
                                 root.volumePct = Math.round(value);
-                                root.runCmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + (root.volumePct / 100.0).toFixed(2) + " 2>/dev/null || pactl set-sink-volume @DEFAULT_SINK@ " + root.volumePct + "% 2>/dev/null");
+                                root.cc("volume", root.volumePct);
                             }
                             background: Rectangle {
                                 x: volSlider.leftPadding
@@ -618,8 +572,9 @@ PlasmoidItem {
                     }
                 }
 
-                // Brightness slider
+                // Brightness slider (hidden when the screen has no backlight control)
                 ColumnLayout {
+                    visible: root.brightnessAvailable
                     Layout.fillWidth: true
                     spacing: 4
 
@@ -645,15 +600,19 @@ PlasmoidItem {
                             id: briSlider
                             Layout.fillWidth: true
                             implicitHeight: 28
-                            interactive: true
                             from: 5
                             to: 100
                             stepSize: 1
-                            value: root.brightnessPct
+
+                            Binding on value {
+                                when: !briSlider.pressed
+                                value: root.brightnessPct
+                                restoreMode: Binding.RestoreNone
+                            }
                             onPressedChanged: root.isDraggingSlider = pressed || volSlider.pressed
                             onMoved: {
                                 root.brightnessPct = Math.round(value);
-                                root.runCmd("brightnessctl set " + root.brightnessPct + "% 2>/dev/null || busctl --user call org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl org.kde.Solid.PowerManagement.Actions.BrightnessControl setBrightness i " + root.brightnessPct + " 2>/dev/null");
+                                root.cc("brightness", root.brightnessPct);
                             }
                             background: Rectangle {
                                 x: briSlider.leftPadding
@@ -760,10 +719,19 @@ PlasmoidItem {
                         checked: root.wifiOn
                         onClicked: {
                             root.wifiOn = checked;
-                            root.runCmd("nmcli radio wifi " + (checked ? "on" : "off"));
-                            if (checked) root.loadWifiList();
+                            root.cc("wifi-power", checked ? "on" : "off");
                         }
                     }
+                }
+
+                Text {
+                    visible: root.listMessage.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: root.listMessage
+                    color: root.accent
+                    font.family: "Inter"
+                    font.pixelSize: 11
                 }
 
                 // Inline password input if connecting to a secured network
@@ -793,12 +761,9 @@ PlasmoidItem {
                             font.family: "Inter"
                             font.pixelSize: 12
                             onAccepted: {
-                                const s = root.pendingWifiSsid.replace(/'/g, "'\\''");
-                                const p = text.replace(/'/g, "'\\''");
-                                root.runCmd("nmcli dev wifi connect '" + s + "' password '" + p + "'");
+                                root.cc("wifi-connect", root.pendingWifiSsid, text);
                                 root.pendingWifiSsid = "";
                                 text = "";
-                                root.loadWifiList();
                             }
                         }
                     }
@@ -854,13 +819,11 @@ PlasmoidItem {
                         TapHandler {
                             onTapped: {
                                 if (!parent.modelData.active) {
-                                    if (parent.modelData.security && parent.modelData.security !== "--") {
+                                    if (parent.modelData.secure && !parent.modelData.saved) {
                                         root.pendingWifiSsid = parent.modelData.ssid;
                                         wifiPassInput.forceActiveFocus();
                                     } else {
-                                        const s = parent.modelData.ssid.replace(/'/g, "'\\''");
-                                        root.runCmd("nmcli dev wifi connect '" + s + "'");
-                                        root.loadWifiList();
+                                        root.cc("wifi-connect", parent.modelData.ssid);
                                     }
                                 }
                             }
@@ -910,8 +873,7 @@ PlasmoidItem {
                         checked: root.btOn
                         onClicked: {
                             root.btOn = checked;
-                            root.runCmd("bluetoothctl power " + (checked ? "on" : "off"));
-                            if (checked) root.loadBtList();
+                            root.cc("bt-power", checked ? "on" : "off");
                         }
                     }
                 }
@@ -965,9 +927,7 @@ PlasmoidItem {
                         HoverHandler { id: bdHover }
                         TapHandler {
                             onTapped: {
-                                const action = parent.modelData.connected ? "disconnect " : "connect ";
-                                root.runCmd("bluetoothctl " + action + parent.modelData.mac);
-                                root.loadBtList();
+                                root.cc(parent.modelData.connected ? "bt-disconnect" : "bt-connect", parent.modelData.mac);
                             }
                         }
                     }
@@ -1061,8 +1021,7 @@ PlasmoidItem {
                         HoverHandler { id: skHover }
                         TapHandler {
                             onTapped: {
-                                root.runCmd("wpctl set-default " + parent.modelData.id);
-                                root.loadSinkList();
+                                root.cc("sink", parent.modelData.id);
                             }
                         }
                     }
