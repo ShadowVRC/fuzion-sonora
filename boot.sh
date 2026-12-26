@@ -73,6 +73,14 @@ other = re.sub(r"(?m)^sort-key .*", "sort-key 01a", other)
 other = re.sub(r"(?m)^options .*", lambda m: safe(m.group(0)), other)
 open(profile + "/efiboot/loader/entries/01a-arcos-safe.conf", "w").write(other)
 
+# Normal graphics without the boot animation: shows whether the animation or the graphics driver hangs
+def plain(options):
+    return re.sub(r" (quiet|splash)\b", "", options) + " plymouth.enable=0"
+third = re.sub(r"(?m)^title .*", "title    ArcOS Sonora (no animation)", text)
+third = re.sub(r"(?m)^sort-key .*", "sort-key 01b", third)
+third = re.sub(r"(?m)^options .*", lambda m: plain(m.group(0)), third)
+open(profile + "/efiboot/loader/entries/01b-arcos-noanim.conf", "w").write(third)
+
 path = profile + "/syslinux/archiso_sys-linux.cfg"
 text = open(path).read()
 block = re.search(r"(?ms)^LABEL arch\n.*?^APPEND [^\n]*\n", text)
@@ -82,7 +90,9 @@ main = re.sub(r"MENU LABEL .*", "MENU LABEL ArcOS Sonora", block.group(0))
 main = re.sub(r"(?s)TEXT HELP.*?ENDTEXT\n", "", main)
 extra = main.replace("LABEL arch\n", "LABEL arcsafe\n").replace("MENU LABEL ArcOS Sonora", "MENU LABEL ArcOS Sonora (safe graphics)")
 extra = re.sub(r"(?m)^APPEND .*", lambda m: safe(m.group(0)), extra)
-open(path, "w").write(text[:block.start()] + main + "\n" + extra + text[block.end():])
+third = main.replace("LABEL arch\n", "LABEL arcplain\n").replace("MENU LABEL ArcOS Sonora", "MENU LABEL ArcOS Sonora (no animation)")
+third = re.sub(r"(?m)^APPEND .*", lambda m: plain(m.group(0)), third)
+open(path, "w").write(text[:block.start()] + main + "\n" + extra + "\n" + third + text[block.end():])
 
 for f in glob.glob(profile + "/syslinux/*.cfg") + glob.glob(profile + "/efiboot/loader/entries/*.conf"):
     t = open(f).read()

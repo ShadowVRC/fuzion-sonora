@@ -149,8 +149,13 @@ for n in org.kde.kinfocenter org.kde.plasma-welcome org.kde.khelpcenter org.kde.
   [ -f "/usr/share/applications/$n.desktop" ] || continue
   printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\nNoDisplay=true\n' "$n" > "/usr/local/share/applications/$n.desktop"
 done
+# Make the ArcOS taskbar Plasma's one and only default panel
+t=/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+[ -f "$t" ] && cp /usr/share/arcos/panel-layout.js "$t"
 exit 0
 EOF
+mkdir -p "$AIR/usr/share/arcos"
+install -m644 "$HERE/plasma-shell/panel-layout.js" "$AIR/usr/share/arcos/panel-layout.js"
 cat > "$AIR/etc/pacman.d/hooks/zz-arcos-clean.hook" <<'EOF'
 [Trigger]
 Operation = Install
@@ -294,29 +299,7 @@ D="$HOME/.config/arcos"; L="$HOME/.cache/arcos"; mkdir -p "$D" "$L"
 [ -e "$D/first-login-done" ] && exit 0
 exec >>"$L/first-login.log" 2>&1
 echo "=== $(date) first login"
-# ArcOS floating bottom dock: centered Spotlight launcher + pinned/running apps, right Control Center + Notifications/Clock
-panel='panels().forEach(function (p) { p.remove(); });
-var p = new Panel;
-p.location = "bottom";
-p.height = 54;
-p.floating = true;
-p.hiding = "none";
-p.alignment = "center";
-p.addWidget("org.kde.plasma.panelspacer");
-var l = p.addWidget("org.arcos.launcher");
-l.globalShortcut = "Alt+F1";
-var t = p.addWidget("org.kde.plasma.icontasks");
-t.currentConfigGroup = ["General"];
-t.writeConfig("launchers", [
-    "applications:org.kde.dolphin.desktop",
-    "applications:chromium.desktop",
-    "applications:org.kde.konsole.desktop",
-    "applications:org.arcos.settings.desktop"
-]);
-p.addWidget("org.kde.plasma.panelspacer");
-p.addWidget("org.arcos.controlcenter");
-p.addWidget("org.arcos.notifications");'
-busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s "$panel" || echo "taskbar layout not applied"
+# The taskbar is not created here: Plasma builds it itself from our default panel layout.
 /usr/local/bin/arcos-theme light || echo "color scheme not applied"
 i=0
 while [ $i -lt 20 ]; do
