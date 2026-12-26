@@ -119,3 +119,6 @@ lib32-gamemode
 
 # --- Works inside VirtualBox for testing ---
 virtualbox-guest-utils
+
+# Positions the ArcOS notification pop-ups
+layer-shell-qt

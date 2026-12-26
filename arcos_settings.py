@@ -516,7 +516,7 @@ class DisplayPage(Page):
         res_list = sorted(modes, key=lambda r: -int(r.split("x")[0]) * int(r.split("x")[1]))
         cur_res = "%dx%d" % (m.get("width", 0), m.get("height", 0))
         state = {"res": cur_res if cur_res in modes else (res_list[0] if res_list else ""),
-                 "rate": "%.2f" % m.get("refreshRate", 60), "scale": str(own.get("scale", "")) or "",
+                 "rate": "%.0f" % m.get("refreshRate", 60), "scale": str(own.get("scale", "")) or "",
                  "transform": int(own.get("transform", m.get("transform", 0)))}
         rate_row = [None]
 
@@ -1188,7 +1188,7 @@ class AboutPage(Page):
             r = action_row("Everything is up to date" if not lines else "%d updates available" % len(lines))
             if lines:
                 r.add_suffix(small_button("Update\u2026", lambda: spawn(
-                    ["foot", "sh", "-c", "sudo pacman -Syu; echo; read -p 'Done. Press Enter to close.' x"]), "suggested-action"))
+                    ["konsole", "-e", "sh", "-c", "sudo pacman -Syu; echo; read -p 'Done. Press Enter to close.' x"]), "suggested-action"))
             self.upd.add(r)
             self.upd_rows.append(r)
             for ln in lines[:25]:
@@ -1286,11 +1286,10 @@ class ShellPage(Page):
     name, title, icon = "shell", "Taskbar & Shell", "view-app-grid-symbolic"
 
     def build(self):
-        g = make_group("ArcShell", "The taskbar and Arc Search.")
-        info = action_row("Pinned apps", "Edit ~/.config/arcos/shell.json to change them. A settings page for this is not built yet.")
-        g.add(info)
-        rr = action_row("Restart the shell", "Use this if the taskbar or Arc Search ever looks wrong.")
-        rr.add_suffix(small_button("Restart", lambda: sh(["pkill", "-f", "qs -c ArcShell"])))
+        g = make_group("Desktop shell", "The taskbar, launcher, Control Center and notifications.")
+        rr = action_row("Restart the shell", "Use this if the taskbar ever looks wrong.")
+        rr.add_suffix(small_button("Restart", lambda: spawn(
+            ["systemctl", "--user", "restart", "plasma-plasmashell.service"])))
         g.add(rr)
         self.widget.add(g)
 
@@ -1300,9 +1299,7 @@ class LockPage(Page):
     name, title, icon = "lock", "Lock & Login", "system-lock-screen-symbolic"
 
     def build(self):
-        g = make_group("Lock screen", "ArcOS Sonora custom lock screen powered by KDE Plasma.")
-        g.add(switch_row("Lock the screen when the computer starts", "After a restart you sign in on the lock screen.",
-                         has_flag("lock-on-boot"), lambda on: set_flag("lock-on-boot", bool(on))))
+        g = make_group("Lock screen")
         r = action_row("Lock now", "Or press Super + L.")
         r.add_suffix(small_button("Lock", lambda: spawn(["loginctl", "lock-session"])))
         g.add(r)
@@ -1541,17 +1538,13 @@ class AccessPage(Page):
 class ShortcutsPage(Page):
     name, title, icon = "shortcuts", "Keyboard Shortcuts", "input-keyboard-symbolic"
     SECTIONS = [
-        ("Search and apps", [("Arc Search", "Super + Space"), ("Terminal", "Super + Enter"),
-                             ("Files", "Super + E"), ("Web browser", "Super + B"),
-                             ("ArcOS Settings", "Super + ,")]),
-        ("Windows", [("Close window", "Super + Q"), ("Full screen", "Super + F"),
-                     ("Float / tile window", "Super + T"), ("Move window", "Super + drag"),
-                     ("Resize window", "Super + right-drag"), ("Bring back minimised windows", "Super + M"),
-                     ("Move focus", "Super + arrow keys")]),
-        ("Workspaces", [("Go to workspace 1-5", "Super + 1 \u2026 5"), ("Send window to workspace", "Super + Shift + 1 \u2026 5")]),
-        ("System", [("Lock the screen", "Super + L"), ("Dark / light mode", "Super + Shift + D"),
-                    ("Screenshot (Flameshot)", "Print, or Super + Shift + S"),
-                    ("Log out", "Super + Shift + M")]),
+        ("Search and apps", [("ArcOS launcher", "Super"), ("Search bar (KRunner)", "Alt + Space"),
+                             ("Files", "Super + E")]),
+        ("Windows", [("Close window", "Alt + F4"), ("Maximise", "Super + Page Up"), ("Minimise", "Super + Page Down"),
+                     ("Snap window", "Super + arrow keys"), ("Switch windows", "Alt + Tab"),
+                     ("Overview", "Super + W")]),
+        ("System", [("Lock the screen", "Super + L"), ("Screenshot", "Print"),
+                    ("Screenshot (area)", "Super + Shift + S"), ("Log out", "Ctrl + Alt + Delete")]),
     ]
 
     def build(self):

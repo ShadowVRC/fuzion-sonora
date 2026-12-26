@@ -21,7 +21,7 @@ def read_text(path, default=""):
 
 
 def mode():
-    return "light" if read_text(os.path.join(CFG, "mode"), "dark") == "light" else "dark"
+    return "light" if read_text(os.path.join(CFG, "mode"), "light") == "light" else "dark"
 
 
 def accent():

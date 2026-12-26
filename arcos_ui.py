@@ -116,7 +116,7 @@ def monitors():
             "height": sz.get("height", 1080),
             "refreshRate": cur.get("refreshRate", 60.0),
             "scale": o.get("scale", 1.0),
-            "transform": o.get("rotation", 1),
+            "transform": {1: 0, 8: 1, 4: 2, 2: 3}.get(o.get("rotation", 1), 0),
             "availableModes": sorted(set(avail), reverse=True),
         })
     return result
@@ -148,19 +148,24 @@ def apply_monitors(cfg):
         mode = own.get("mode")
         if mode and re.fullmatch(r"\d+x\d+(@[\d.]+)?", mode):
             args.append("output.%s.mode.%s" % (name, mode))
+        if "transform" in own:
+            turn = ("none", "right", "inverted", "left")[int(own["transform"]) % 4]
+            args.append("output.%s.rotation.%s" % (name, turn))
         if args:
             run(["kscreen-doctor"] + args)
 
 
 def apply_night_light(cfg):
+    """Persistent KWin Night Light. (The "preview" call used before switched itself off after 15 s.)"""
     nl = cfg.get("night_light", {})
-    if nl.get("enabled"):
-        temp = int(clamp(nl.get("temperature", 4500), 2500, 6500))
-        run(["busctl", "--user", "call", "org.kde.KWin", "/org/kde/KWin/NightLight",
-             "org.kde.KWin.NightLight", "preview", "u", str(temp)])
-    else:
-        run(["busctl", "--user", "call", "org.kde.KWin", "/org/kde/KWin/NightLight",
-             "org.kde.KWin.NightLight", "stopPreview"])
+    temp = int(clamp(nl.get("temperature", 4500), 2500, 6500))
+    values = [("Mode", "Constant"), ("NightTemperature", temp),
+              ("Active", "true" if nl.get("enabled") else "false")]
+    if not shutil.which("kwriteconfig6"):
+        return
+    for key, value in values:
+        # --notify is what makes the running KWin reload the setting
+        run(["kwriteconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, "--notify", str(value)])
 
 
 def apply_effects(cfg):

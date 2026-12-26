@@ -50,6 +50,8 @@ mkdir -p "$AIR/usr/local/lib/arcos" "$AIR/usr/share/applications" "$SKEL/.local/
 install -Dm644 "$HERE/arcos_common.py"   "$AIR/usr/local/lib/arcos/arcos_common.py"
 install -Dm644 "$HERE/arcos_ui.py"       "$AIR/usr/local/lib/arcos/arcos_ui.py"
 install -Dm755 "$HERE/arcos_settings.py" "$AIR/usr/local/lib/arcos/arcos_settings.py"
+install -Dm644 "$HERE/arcos_cc.py"       "$AIR/usr/local/lib/arcos/arcos_cc.py"
+printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_cc.py "$@"\n' > "$BIN/arcos-cc"
 cat > "$BIN/arcos-settings" <<'EOF'
 #!/bin/sh
 exec python3 /usr/local/lib/arcos/arcos_settings.py "$@"
@@ -85,14 +87,51 @@ StartupWMClass=org.arcos.installer
 Categories=System;
 Terminal=false
 EOF
-# Hide KDE's default System Settings from launcher/menus
-cat > "$SKEL/.local/share/applications/systemsettings.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=System Settings
-NoDisplay=true
-Hidden=true
+# Replace KDE System Settings: every way of opening it now opens ArcOS Settings.
+# /usr/local comes before /usr in both PATH and the application search path.
+cat > "$BIN/systemsettings" <<'EOF'
+#!/bin/sh
+# Stand-in for KDE System Settings: opens the matching ArcOS Settings page.
+page=""
+for a in "$@"; do
+  case "$a" in
+    *kcm_networkmanagement*) page=network ;;
+    *kcm_bluetooth*) page=bluetooth ;;
+    *kcm_kscreen*|*kcm_nightlight*) page=display ;;
+    *kcm_pulseaudio*) page=sound ;;
+    *kcm_powerdevil*|*kcm_energy*) page=power ;;
+    *kcm_colors*|*kcm_lookandfeel*|*kcm_icons*|*kcm_fonts*) page=appearance ;;
+    *kcm_keyboard*|*kcm_mouse*|*kcm_touchpad*) page=input ;;
+    *kcm_keys*) page=shortcuts ;;
+    *kcm_access*) page=access ;;
+    *kcm_componentchooser*|*kcm_filetypes*) page=defaults ;;
+    *kcm_autostart*) page=startup ;;
+    *kcm_screenlocker*) page=lock ;;
+    *kcm_clock*) page=datetime ;;
+    *kcm_regionandlang*) page=language ;;
+    *kcm_about*) page=about ;;
+    *kcm_kwin*|*kcm_animations*) page=effects ;;
+  esac
+done
+if [ -n "$page" ]; then exec /usr/local/bin/arcos-settings --page "$page"; fi
+exec /usr/local/bin/arcos-settings
 EOF
+# kcmshell6 is also used by apps for their own dialogs, so only settings we have are redirected
+cat > "$BIN/kcmshell6" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    *kcm_networkmanagement*|*kcm_bluetooth*|*kcm_kscreen*|*kcm_nightlight*|*kcm_pulseaudio*|*kcm_powerdevil*|*kcm_colors*|*kcm_lookandfeel*|*kcm_keyboard*|*kcm_mouse*|*kcm_touchpad*|*kcm_clock*|*kcm_regionandlang*)
+      exec /usr/local/bin/systemsettings "$a" ;;
+  esac
+done
+exec /usr/bin/kcmshell6 "$@"
+EOF
+mkdir -p "$AIR/usr/local/share/applications"
+for n in systemsettings kdesystemsettings; do
+  printf '[Desktop Entry]\nType=Application\nName=Settings\nExec=/usr/local/bin/systemsettings\nIcon=arcos-settings\nNoDisplay=true\n' \
+    > "$AIR/usr/local/share/applications/$n.desktop"
+done
 
 echo "==> Installing fast app-discovery helper (arcos-apps) for Spotlight launcher"
 cat > "$BIN/arcos-apps" <<'EOF'
@@ -191,7 +230,7 @@ printf '[Theme]\nCurrent=arcos-sonora\n' > "$AIR/etc/sddm.conf.d/20-arcos-theme.
 cat > "$BIN/arcos-theme" <<'EOF'
 #!/bin/sh
 # Usage: arcos-theme [dark|light|toggle]
-STATE="$HOME/.config/arcos/theme"
+STATE="$HOME/.config/arcos/mode"
 mkdir -p "$HOME/.config/arcos"
 cur="$(cat "$STATE" 2>/dev/null || echo light)"
 case "${1:-toggle}" in
@@ -322,7 +361,7 @@ SESSION=$(basename "$SESSION_FILE" .desktop)
 echo "    session: $SESSION"
 printf '[Autologin]\nUser=liveuser\nSession=%s\nRelogin=true\n' "$SESSION" > "$AIR/etc/sddm.conf.d/10-autologin.conf"
 
-for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer; do
+for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer arcos-cc systemsettings kcmshell6; do
   echo "file_permissions+=([\"/usr/local/bin/$s\"]=\"0:0:755\")" >> "$PROFILE/profiledef.sh"
 done
 source "$HERE/boot.sh"

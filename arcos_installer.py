@@ -119,6 +119,7 @@ def build_install_script(disk, username, full_name, hostname, timezone, locale):
     """Build the privileged installation script; values are quoted as shell literals."""
     q = shlex.quote
     return f"""set -Eeuo pipefail
+IFS= read -r INSTALL_PASSWORD
 DISK={q(disk)}
 USER_NAME={q(username)}
 FULL_NAME={q(full_name)}
@@ -142,13 +143,23 @@ cleanup() {{
 }}
 trap cleanup EXIT
 
+# The live system's pacman.conf has no [multilib], so the 32-bit packages needed by
+# Steam and Wine could not be found. Use a copy with it switched on.
+PACMAN_CONF=$(mktemp)
+cp /etc/pacman.conf "$PACMAN_CONF"
+if ! grep -q '^\\[multilib\\]' "$PACMAN_CONF"; then
+    printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> "$PACMAN_CONF"
+fi
+
 progress 'Creating disk layout...'
+wipefs -a "$DISK"
 parted -s "$DISK" mklabel gpt
 parted -s "$DISK" mkpart BIOSGRUB 1MiB 3MiB
 parted -s "$DISK" set 1 bios_grub on
 parted -s "$DISK" mkpart ESP fat32 3MiB 1027MiB
 parted -s "$DISK" set 2 esp on
 parted -s "$DISK" mkpart primary ext4 1027MiB 100%
+udevadm settle
 mkfs.fat -F32 "$P2"
 mkfs.ext4 -F "$P3"
 mount "$P3" /mnt
@@ -157,13 +168,15 @@ mount "$P2" /mnt/boot/efi
 
 progress 'Installing Arch Linux and desktop packages...'
 mapfile -t EXTRA_PACKAGES < <(grep -Ev '^[[:space:]]*(#|$)' /usr/share/arcos/installer-packages.txt)
-pacstrap -K /mnt base linux linux-firmware grub efibootmgr sudo networkmanager sddm "${{EXTRA_PACKAGES[@]}}"
-cp -a /etc/pacman.conf /mnt/etc/pacman.conf
+pacstrap -C "$PACMAN_CONF" -K /mnt base linux linux-firmware grub efibootmgr sudo networkmanager sddm "${{EXTRA_PACKAGES[@]}}"
+cp "$PACMAN_CONF" /mnt/etc/pacman.conf
+chmod 644 /mnt/etc/pacman.conf
 genfstab -U /mnt >> /mnt/etc/fstab
 
 progress 'Installing ArcOS desktop files...'
 mkdir -p /mnt/usr/local/bin /mnt/usr/local/lib/arcos /mnt/usr/share
-cp -a /usr/local/bin/arcos-* /mnt/usr/local/bin/
+cp -a /usr/local/bin/arcos-* /usr/local/bin/fuzion-run /usr/local/bin/systemsettings /usr/local/bin/kcmshell6 /mnt/usr/local/bin/
+rm -f /mnt/usr/local/bin/arcos-installer /mnt/usr/local/bin/arcos-liveuser-setup
 cp -a /usr/local/lib/arcos/. /mnt/usr/local/lib/arcos/
 for path in \\
     /usr/share/arcos /usr/share/fuzion /usr/share/backgrounds/arcos-sonora \\
@@ -172,7 +185,9 @@ for path in \\
     /usr/share/plasma/plasmoids/org.arcos.* \\
     /usr/share/plasma/look-and-feel/org.arcos.desktop \\
     /usr/share/sddm/themes/arcos-sonora \\
-    /usr/share/applications/org.arcos.*.desktop; do
+    /usr/share/applications/org.arcos.settings.desktop \\
+    /usr/share/applications/fuzion-windows-app.desktop \\
+    /usr/local/share/applications; do
     if [ -e "$path" ]; then
         mkdir -p "/mnt$(dirname "$path")"
         cp -a "$path" "/mnt$(dirname "$path")/"
@@ -190,6 +205,7 @@ arch-chroot /mnt /usr/bin/env USER_NAME="$USER_NAME" FULL_NAME="$FULL_NAME" HOST
     TIME_ZONE="$TIME_ZONE" LOCALE="$LOCALE" DISK="$DISK" /bin/bash -e <<'CHROOT'
 echo "$HOST_NAME" > /etc/hostname
 ln -sf "/usr/share/zoneinfo/$TIME_ZONE" /etc/localtime
+echo 'KEYMAP=us' > /etc/vconsole.conf
 sed -i "s/^#$LOCALE UTF-8/$LOCALE UTF-8/" /etc/locale.gen
 printf 'LANG=%s\\n' "$LOCALE" > /etc/locale.conf
 locale-gen
@@ -225,7 +241,6 @@ fi
 grub-mkconfig -o /boot/grub/grub.cfg
 CHROOT
 
-IFS= read -r INSTALL_PASSWORD
 printf '%s:%s\\n' "$USER_NAME" "$INSTALL_PASSWORD" | arch-chroot /mnt chpasswd
 unset INSTALL_PASSWORD
 umount -R /mnt
@@ -502,6 +517,12 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.progress.set_show_text(True)
         box.append(self.progress)
 
+        self.detail = Gtk.Label(label="")
+        self.detail.add_css_class("arcos-sub")
+        self.detail.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        self.detail.set_max_width_chars(60)
+        box.append(self.detail)
+
         self.install_return_btn = Gtk.Button(label="Return to summary")
         self.install_return_btn.set_halign(Gtk.Align.CENTER)
         self.install_return_btn.set_visible(False)
@@ -618,8 +639,10 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.set_progress(0.05, "Requesting administrator permission...")
         try:
             os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            sudo_ok = subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+            elevate = ["sudo", "-n"] if sudo_ok else ["pkexec"]
             process = subprocess.Popen(
-                ["pkexec", "/usr/bin/bash", "-c", script],
+                elevate + ["/usr/bin/bash", "-c", script],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, bufsize=1,
             )
@@ -647,6 +670,7 @@ class InstallerWindow(Adw.ApplicationWindow):
                         }.get(message, 0.05)
                         self.set_progress(progress, message)
                     elif line:
+                        GLib.idle_add(lambda t=line[:90]: (self.detail.set_text(t), False)[1])
                         recent_output.append(line)
                         recent_output = recent_output[-4:]
             result = process.wait()
