@@ -137,6 +137,7 @@ fi
 cleanup() {{
     result=$?
     if [ "$result" -ne 0 ] && mountpoint -q /mnt; then
+    gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true
         umount -R /mnt || echo "WARNING: could not unmount /mnt after the failure." >&2
     fi
     return "$result"
@@ -152,6 +153,18 @@ if ! grep -q '^\\[multilib\\]' "$PACMAN_CONF"; then
 fi
 
 progress 'Creating disk layout...'
+echo "ARCOS_PROGRESS:Checking the internet connection..."
+CHECK_DB=$(mktemp -d)
+chmod 755 "$CHECK_DB"   # pacman downloads as its own user
+if ! pacman --config "$PACMAN_CONF" --dbpath "$CHECK_DB" -Sy --noconfirm; then
+    rm -rf "$CHECK_DB"
+    echo "ERROR: Cannot download packages. Connect to Wi-Fi or a cable and try again. Your disk has not been changed."
+    exit 1
+fi
+rm -rf "$CHECK_DB"
+# clear anything a previous, failed attempt left mounted
+gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true
+umount -R /mnt 2>/dev/null || true
 wipefs -a "$DISK"
 parted -s "$DISK" mklabel gpt
 parted -s "$DISK" mkpart BIOSGRUB 1MiB 3MiB
@@ -235,6 +248,10 @@ if "plymouth" not in hooks:
 PY
 mkinitcpio -P
 /usr/local/bin/arcos-clean-defaults
+GPUS=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' || true)
+if echo "$GPUS" | grep -qi nvidia && echo "$GPUS" | grep -qiE 'intel|advanced micro'; then
+    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&modprobe.blacklist=nouveau /' /etc/default/grub
+fi
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&quiet splash /' /etc/default/grub
 if [ -d /sys/firmware/efi ]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS --removable

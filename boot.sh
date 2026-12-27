@@ -99,6 +99,22 @@ for f in glob.glob(profile + "/syslinux/*.cfg") + glob.glob(profile + "/efiboot/
     if "Arch Linux install medium" in t:
         open(f, "w").write(t.replace("Arch Linux install medium", "ArcOS Sonora"))
 
+# Real PCs:
+# copytoram=n runs from the USB stick instead of first copying everything into memory.
+# nouveau (open NVIDIA driver) froze a two-graphics laptop at the desktop handover, so it is
+# not loaded; the Intel/AMD chip drives the screen. NVIDIA-only PCs get basic graphics.
+def tune(match):
+    line = match.group(0) + " copytoram=n"
+    if "nomodeset" not in line:
+        line += " modprobe.blacklist=nouveau"
+    return line
+for f in glob.glob(profile + "/efiboot/loader/entries/*.conf"):
+    t = open(f).read()
+    open(f, "w").write(re.sub(r"(?m)^options .*archisobasedir.*", tune, t))
+for f in glob.glob(profile + "/syslinux/*.cfg"):
+    t = open(f).read()
+    open(f, "w").write(re.sub(r"(?m)^APPEND .*archisobasedir.*", tune, t))
+
 for head in glob.glob(profile + "/syslinux/archiso_head.cfg"):
     t = open(head).read()
     t = re.sub(r"(?m)^MENU TITLE .*", "MENU TITLE ArcOS Sonora", t)
