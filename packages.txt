@@ -122,3 +122,6 @@ virtualbox-guest-utils
 
 # Positions the ArcOS notification pop-ups
 layer-shell-qt
+
+# Finds other systems (such as Windows) for the boot menu
+os-prober

@@ -71,6 +71,7 @@ EOF
 
 echo "==> Installing ArcOS Sonora graphical installer (Cutefish-inspired)"
 install -Dm755 "$HERE/arcos_installer.py" "$AIR/usr/local/lib/arcos/arcos_installer.py"
+install -Dm644 "$HERE/arcos_disk.py" "$AIR/usr/local/lib/arcos/arcos_disk.py"
 install -Dm644 "$HERE/packages.txt" "$AIR/usr/share/arcos/installer-packages.txt"
 cat > "$BIN/arcos-installer" <<'EOF'
 #!/bin/sh

@@ -115,7 +115,8 @@ def slugify_user(full_name):
     return s[:24] or "user"
 
 
-def build_install_script(disk, username, full_name, hostname, timezone, locale):
+def build_install_script(disk, username, full_name, hostname, timezone, locale,
+                         mode="erase", start=0, size=0):
     """Build the privileged installation script; values are quoted as shell literals."""
     q = shlex.quote
     return f"""set -Eeuo pipefail
@@ -126,6 +127,9 @@ FULL_NAME={q(full_name)}
 HOST_NAME={q(hostname)}
 TIME_ZONE={q(timezone)}
 LOCALE={q(locale)}
+MODE={q(mode)}
+START={int(start)}
+SIZE={int(size)}
 
 progress() {{ printf 'ARCOS_PROGRESS:%s\\n' "$1"; }}
 case "$DISK" in *nvme*|*mmcblk*) P2="${{DISK}}p2"; P3="${{DISK}}p3" ;; *) P2="${{DISK}}2"; P3="${{DISK}}3" ;; esac
@@ -165,19 +169,27 @@ rm -rf "$CHECK_DB"
 # clear anything a previous, failed attempt left mounted
 gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true
 umount -R /mnt 2>/dev/null || true
-wipefs -a "$DISK"
-parted -s "$DISK" mklabel gpt
-parted -s "$DISK" mkpart BIOSGRUB 1MiB 3MiB
-parted -s "$DISK" set 1 bios_grub on
-parted -s "$DISK" mkpart ESP fat32 3MiB 1027MiB
-parted -s "$DISK" set 2 esp on
-parted -s "$DISK" mkpart primary ext4 1027MiB 100%
-udevadm settle
-mkfs.fat -F32 "$P2"
-mkfs.ext4 -F "$P3"
-mount "$P3" /mnt
+if [ "$MODE" = erase ]; then
+    wipefs -a "$DISK"
+    parted -s "$DISK" mklabel gpt
+    parted -s "$DISK" mkpart BIOSGRUB 1MiB 3MiB
+    parted -s "$DISK" set 1 bios_grub on
+    parted -s "$DISK" mkpart ESP fat32 3MiB 1027MiB
+    parted -s "$DISK" set 2 esp on
+    parted -s "$DISK" mkpart primary ext4 1027MiB 100%
+    udevadm settle
+    ESP_DEV="$P2"; ROOT_DEV="$P3"
+else
+    [ -d /sys/firmware/efi ] || {{ echo "ERROR: Keeping another system needs the USB to be started in UEFI mode. Nothing was changed."; exit 1; }}
+    NEW_PARTS=$(mktemp)
+    python3 /usr/local/lib/arcos/arcos_disk.py prepare --disk "$DISK" --mode "$MODE" --start "$START" --size "$SIZE" --out "$NEW_PARTS"
+    {{ IFS= read -r ESP_DEV; IFS= read -r ROOT_DEV; }} < "$NEW_PARTS"
+fi
+mkfs.fat -F32 "$ESP_DEV"
+mkfs.ext4 -F "$ROOT_DEV"
+mount "$ROOT_DEV" /mnt
 mkdir -p /mnt/boot/efi
-mount "$P2" /mnt/boot/efi
+mount "$ESP_DEV" /mnt/boot/efi
 
 progress 'Installing Arch Linux and desktop packages...'
 mapfile -t EXTRA_PACKAGES < <(grep -Ev '^[[:space:]]*(#|$)' /usr/share/arcos/installer-packages.txt)
@@ -217,7 +229,7 @@ cp -a /etc/skel/. /mnt/etc/skel/
 
 progress 'Configuring account, language, and boot...'
 arch-chroot /mnt /usr/bin/env USER_NAME="$USER_NAME" FULL_NAME="$FULL_NAME" HOST_NAME="$HOST_NAME" \\
-    TIME_ZONE="$TIME_ZONE" LOCALE="$LOCALE" DISK="$DISK" /bin/bash -e <<'CHROOT'
+    TIME_ZONE="$TIME_ZONE" LOCALE="$LOCALE" DISK="$DISK" MODE="$MODE" /bin/bash -e <<'CHROOT'
 echo "$HOST_NAME" > /etc/hostname
 ln -sf "/usr/share/zoneinfo/$TIME_ZONE" /etc/localtime
 echo 'KEYMAP=us' > /etc/vconsole.conf
@@ -253,6 +265,12 @@ if echo "$GPUS" | grep -qi nvidia && echo "$GPUS" | grep -qiE 'intel|advanced mi
     sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&modprobe.blacklist=nouveau /' /etc/default/grub
 fi
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&quiet splash /' /etc/default/grub
+if [ "$MODE" != erase ]; then
+    # own boot partition plus a firmware entry; the other system's boot files are not touched
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS
+    echo 'GRUB_DISABLE_OS_PROBER=false' >> /etc/default/grub
+    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=10/; s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/' /etc/default/grub
+fi
 if [ -d /sys/firmware/efi ]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS --removable
 else
@@ -268,15 +286,217 @@ progress 'Installation complete.'
 """
 
 
+def scan_disk(path):
+    """Partitions and free space of one disk (needs administrator rights)."""
+    helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arcos_disk.py")
+    p = subprocess.run(["sudo", "-n", "python3", helper, "scan", path], capture_output=True, text=True, timeout=180)
+    if p.returncode:
+        raise RuntimeError((p.stdout + p.stderr).strip()[-200:] or "Could not read the disk.")
+    return json.loads(p.stdout)
+
+
+GB = 1024 ** 3
+MIN_GB = 31
+
+
+class DiskPicker(Gtk.Box):
+    """Disk list, partition map and the choice of what to do. Nothing is chosen in advance."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.disks, self.segments, self.segment, self.mode = [], [], None, None
+        self.generation = 0
+        self.disk = None
+
+        grp = Adw.PreferencesGroup()
+        self.combo = Adw.ComboRow(title="Disk")
+        self.combo.connect("notify::selected", lambda *_: self.load_disk())
+        refresh = Gtk.Button(label="Refresh")
+        refresh.set_valign(Gtk.Align.CENTER)
+        refresh.connect("clicked", lambda _b: self.refresh())
+        self.combo.add_suffix(refresh)
+        grp.add(self.combo)
+        self.append(grp)
+
+        self.map = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        scroller.set_child(self.map)
+        scroller.set_min_content_height(72)
+        self.append(scroller)
+
+        self.info = Gtk.Label(xalign=0, wrap=True)
+        self.info.add_css_class("arcos-sub")
+        self.append(self.info)
+
+        choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.radios = {}
+        first = Gtk.CheckButton()  # hidden member of the group, so no visible choice starts selected
+        self.none_radio = first
+        for mode, text in (("free", "Install into the selected free space"),
+                           ("shrink", "Shrink the selected partition and install next to it"),
+                           ("replace", "Replace the selected partition (erases it)"),
+                           ("erase", "Erase the whole disk")):
+            r = Gtk.CheckButton(label=text)
+            r.set_group(first)
+            r.connect("toggled", lambda b, m=mode: self.set_mode(m) if b.get_active() else None)
+            choices.append(r)
+            self.radios[mode] = r
+        self.append(choices)
+
+        self.size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.size_box.append(Gtk.Label(label="ArcOS size (GB)"))
+        self.adjust = Gtk.Adjustment(lower=MIN_GB, upper=MIN_GB, step_increment=1, page_increment=10)
+        slider = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.adjust, draw_value=False)
+        slider.set_hexpand(True)
+        self.size_box.append(slider)
+        self.size_box.append(Gtk.SpinButton(adjustment=self.adjust, digits=0))
+        self.adjust.connect("value-changed", lambda *_: self.update_result())
+        self.append(self.size_box)
+
+        self.result = Gtk.Label(xalign=0, wrap=True)
+        self.append(self.result)
+        self.refresh()
+
+    # ---- data
+    def refresh(self):
+        keep = self.disk["path"] if self.disk else None
+        try:
+            self.disks = list_disks()
+            error = ""
+        except RuntimeError as exc:
+            self.disks, error = [], str(exc)
+        names = ["%s  (%s, %s)" % (d["model"], d["path"], d["size"]) for d in self.disks]
+        self.disk = None
+        self.combo.set_model(Gtk.StringList.new(names))
+        paths = [d["path"] for d in self.disks]
+        if paths:
+            self.combo.set_selected(paths.index(keep) if keep in paths else 0)
+        self.load_disk()
+        if not paths:
+            self.info.set_text(error or "No disk found. Attach one and press Refresh.")
+
+    def load_disk(self):
+        i = self.combo.get_selected()
+        self.disk = self.disks[i] if 0 <= i < len(self.disks) else None
+        self.segments, self.segment = [], None
+        self.generation += 1
+        self.draw_map()
+        self.select(None)
+        if not self.disk:
+            return
+        self.info.set_text("Reading partitions\u2026")
+        path, ticket = self.disk["path"], self.generation
+
+        def work():
+            try:
+                data, error = scan_disk(path), ""
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+                data, error = {"segments": []}, str(exc)
+            GLib.idle_add(lambda: (self.loaded(ticket, data, error), False)[1])
+        threading.Thread(target=work, daemon=True).start()
+
+    def loaded(self, ticket, data, error):
+        if ticket != self.generation:
+            return  # an older scan finished late
+        self.segments = data["segments"]
+        self.draw_map()
+        self.select(None)
+        if error:
+            self.info.set_text(error)
+        elif data.get("table") != "gpt":
+            self.info.set_text("This disk has no GPT partition table, so it can only be erased.")
+        else:
+            self.info.set_text("Click a partition or free space above.")
+
+    def draw_map(self):
+        child = self.map.get_first_child()
+        while child:
+            self.map.remove(child)
+            child = self.map.get_first_child()
+        total = sum(s["bytes"] for s in self.segments) or 1
+        group = None
+        for seg in self.segments:
+            name = "Free space" if seg["kind"] == "free" else (seg["label"] or seg["path"])
+            label = Gtk.Label(label="%s\n%.1f GB %s" % (name[:22], seg["bytes"] / GB, seg["fs"].upper()))
+            label.set_ellipsize(3)
+            button = Gtk.ToggleButton()
+            button.set_child(label)
+            button.set_size_request(max(84, int(340 * seg["bytes"] / total)), 64)
+            if group:
+                button.set_group(group)
+            group = group or button
+            button.connect("toggled", lambda b, s=seg: self.select(s) if b.get_active() else None)
+            self.map.append(button)
+
+    # ---- choices
+    def select(self, seg):
+        self.segment, self.mode = seg, None
+        self.none_radio.set_active(True)
+        allowed = {"erase": self.disk is not None, "free": False, "shrink": False, "replace": False}
+        if seg and seg["kind"] == "free":
+            allowed["free"] = seg["bytes"] >= MIN_GB * GB
+        elif seg:
+            allowed["shrink"] = seg["min_bytes"] is not None and seg["bytes"] - seg["min_bytes"] >= MIN_GB * GB
+            allowed["replace"] = not seg["protected"] and seg["bytes"] >= MIN_GB * GB
+        for mode, radio in self.radios.items():
+            radio.set_sensitive(allowed[mode])
+        if seg:
+            self.info.set_text(seg["why"] or ("Empty space." if seg["kind"] == "free" else
+                               "%s, %.1f GB" % (seg["path"], seg["bytes"] / GB)))
+        self.size_box.set_visible(False)
+        self.result.set_text("")
+
+    def set_mode(self, mode):
+        self.mode = mode
+        seg = self.segment
+        self.size_box.set_visible(mode in ("free", "shrink"))
+        if mode in ("free", "shrink"):
+            room = seg["bytes"] if mode == "free" else seg["bytes"] - seg["min_bytes"]
+            upper = int(room // GB)
+            self.adjust.set_upper(upper)
+            self.adjust.set_value(upper if mode == "free" else max(MIN_GB, upper // 2))
+        self.update_result()
+
+    def size_bytes(self):
+        if self.mode not in ("free", "shrink"):
+            return 0
+        wanted = int(self.adjust.get_value()) * GB
+        return min(wanted, self.segment["bytes"]) if self.mode == "free" else wanted
+
+    def update_result(self):
+        self.result.set_text(self.describe())
+
+    def describe(self):
+        if not self.mode or not self.disk:
+            return ""
+        if self.mode == "erase":
+            return "EVERYTHING on %s (%s) will be erased." % (self.disk["model"], self.disk["path"])
+        seg, size = self.segment, self.size_bytes() / GB
+        if self.mode == "free":
+            return "ArcOS uses %.0f GB of empty space. No partition is changed." % size
+        if self.mode == "replace":
+            return "%s (%.0f GB) will be ERASED for ArcOS. Other partitions are kept." % (seg["path"], seg["bytes"] / GB)
+        return "%s shrinks to about %.0f GB and ArcOS gets %.0f GB. Its files are kept." % (
+            seg["label"] or seg["path"], seg["bytes"] / GB - size, size)
+
+    def choice(self):
+        """What to install, or None while nothing is chosen."""
+        if not self.disk or not self.mode:
+            return None
+        return {"disk": self.disk, "mode": self.mode, "start": self.segment["start"] if self.segment else 0,
+                "size": self.size_bytes(), "text": self.describe()}
+
+
 class InstallerWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Install ArcOS Sonora")
-        self.set_default_size(760, 560)
+        self.set_default_size(760, 640)
         self.set_resizable(False)
 
         self.locale = "en_US.UTF-8"
         self.timezone = detect_timezone()
-        self.selected_disk = None
+        self.install_choice = None
         self.full_name = ""
         self.username = ""
         self.hostname = "arcos-sonora"
@@ -418,52 +638,26 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     # ---------------- 3. Disk ----------------
     def build_disk(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         title = Gtk.Label(label="Choose where to install")
         title.add_css_class("arcos-title")
         title.set_halign(Gtk.Align.START)
         box.append(title)
 
-        sub = Gtk.Label(label="The selected disk will be erased and formatted for ArcOS Sonora.")
+        sub = Gtk.Label(label="Back up important files before changing partitions.")
         sub.add_css_class("arcos-sub")
         sub.set_halign(Gtk.Align.START)
         box.append(sub)
 
-        self.disk_group = Adw.PreferencesGroup()
-        self.disk_detection_error = ""
-        try:
-            disks = list_disks()
-        except RuntimeError as exc:
-            disks = []
-            self.disk_detection_error = str(exc)
-        self.disk_radios = []
-        first_radio = None
-        if not disks:
-            self.disk_group.add(Adw.ActionRow(
-                title="Disk detection failed" if self.disk_detection_error else "No install disks detected",
-                subtitle=self.disk_detection_error or "Attach an unmounted drive (or run with --dry-run to preview).",
-            ))
-        else:
-            for d in disks:
-                subtitle = f"{d['path']} · {d['size']}" + (f" · {d['tran']}" if d['tran'] else "")
-                row = Adw.ActionRow(title=d["model"], subtitle=subtitle)
-                radio = Gtk.CheckButton()
-                if first_radio is None:
-                    first_radio = radio
-                    radio.set_active(True)
-                    self.selected_disk = d
-                else:
-                    radio.set_group(first_radio)
-                radio.connect("toggled", lambda btn, disk=d: setattr(self, "selected_disk", disk) if btn.get_active() else None)
-                row.add_prefix(radio)
-                row.set_activatable_widget(radio)
-                self.disk_group.add(row)
-        box.append(self.disk_group)
+        self.picker = DiskPicker()
+        box.append(self.picker)
         self.disk_err = Gtk.Label(label="")
         self.disk_err.set_halign(Gtk.Align.START)
         box.append(self.disk_err)
 
-        self.stack.add_named(self._wrap_page(box), "disk")
+        page = Gtk.ScrolledWindow()
+        page.set_child(self._wrap_page(box))
+        self.stack.add_named(page, "disk")
 
     # ---------------- 4. Account ----------------
     def build_account(self):
@@ -512,7 +706,7 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.summary_grp = Adw.PreferencesGroup()
         self.sum_lang = Adw.ActionRow(title="Language")
         self.sum_tz = Adw.ActionRow(title="Time Zone")
-        self.sum_disk = Adw.ActionRow(title="Install Disk")
+        self.sum_disk = Adw.ActionRow(title="Disk changes")
         self.sum_user = Adw.ActionRow(title="Account")
         for r in (self.sum_lang, self.sum_tz, self.sum_disk, self.sum_user):
             self.summary_grp.add(r)
@@ -587,7 +781,8 @@ class InstallerWindow(Adw.ApplicationWindow):
         if idx == 4:
             self.sum_lang.set_subtitle(self.locale)
             self.sum_tz.set_subtitle(self.timezone)
-            self.sum_disk.set_subtitle(f"{self.selected_disk['model']} ({self.selected_disk['path']})" if self.selected_disk else "Preview disk")
+            self.sum_disk.set_subtitle(GLib.markup_escape_text(
+                self.install_choice["text"] if self.install_choice else "Preview disk"))
             self.sum_user.set_subtitle(f"{self.full_name} (@{self.username}) · {self.hostname}")
 
     def go_back(self, _btn):
@@ -595,12 +790,12 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.show_page(self.page_idx - 1)
 
     def go_next(self, _btn):
-        if self.page_idx == 2 and not self.selected_disk and not DRY_RUN:
-            self.disk_err.set_text(
-                self.disk_detection_error or
-                "No unmounted install disk is available. Connect a disk or unmount one and retry."
-            )
-            return
+        if self.page_idx == 2:
+            self.install_choice = self.picker.choice()
+            if not self.install_choice and not DRY_RUN:
+                self.disk_err.set_text("Choose a space and what to do with it.")
+                return
+            self.disk_err.set_text("")
         if self.page_idx == 3:
             self.full_name = self.name_entry.get_text().strip() or "ArcOS User"
             self.username = slugify_user(self.user_entry.get_text().strip() or self.full_name)
@@ -621,11 +816,27 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.password = p1
             self.account_err.set_text("")
         if self.page_idx == 4:
-            self.show_page(5)
-            self.install_return_btn.set_visible(False)
-            threading.Thread(target=self.run_install, daemon=True).start()
+            self.confirm_install()
             return
         self.show_page(self.page_idx + 1)
+
+    def start_install(self):
+        self.show_page(5)
+        self.install_return_btn.set_visible(False)
+        threading.Thread(target=self.run_install, daemon=True).start()
+
+    def confirm_install(self):
+        if DRY_RUN:
+            self.start_install()
+            return
+        dialog = Adw.MessageDialog(transient_for=self, heading="Change this disk now?",
+                                   body=self.install_choice["text"] + " This cannot be undone.")
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("go", "Install")
+        dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.connect("response", lambda _d, r: self.start_install() if r == "go" else None)
+        dialog.present()
 
     def set_progress(self, frac, msg):
         GLib.idle_add(lambda: (self.progress.set_fraction(frac), self.install_status.set_text(msg), False)[2])
@@ -647,13 +858,15 @@ class InstallerWindow(Adw.ApplicationWindow):
             GLib.idle_add(lambda: (self.show_page(6), False)[1])
             return
 
-        if not self.selected_disk:
+        choice = self.install_choice
+        if not choice:
             self._installation_failed("No install disk is available.")
             return
 
         script = build_install_script(
-            self.selected_disk["path"], self.username, self.full_name,
+            choice["disk"]["path"], self.username, self.full_name,
             self.hostname, self.timezone, self.locale,
+            choice["mode"], choice["start"], choice["size"],
         )
         log_path = os.path.expanduser("~/.cache/arcos/installer.log")
         self.set_progress(0.05, "Requesting administrator permission...")
