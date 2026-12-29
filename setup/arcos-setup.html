@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ArcOS Setup Assistant</title>
+<style>
+/* ── Tokens ─────────────────────────────────────────────── */
+:root{
+  color-scheme:light;
+  --bg:#eeeef1; --card:rgba(255,255,255,.74); --solid:#fff;
+  --label:#1d1d1f; --label2:#5f5f65;
+  --fill:rgba(118,118,128,.10); --fill2:rgba(118,118,128,.18);
+  --line:rgba(60,60,67,.16); --edge:rgba(255,255,255,.85);
+  --accent:#c2410c; --accent-hover:#b03a0a; --accent-text:#ad390b;
+  --tint:rgba(234,88,12,.11);
+  --ok:#137a3b; --bad:#c3231b;
+  --glow1:#ff9a62; --glow2:#ff6f7d; --glow3:#9fb4d8;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06),0 32px 80px rgba(30,20,15,.13);
+  /* springs generated from damping/response (apple-design-skill tokens) */
+  --spring:linear(0,.0345,.1146,.2153,.3212,.4233,.517,.5999,.6716,.7326,.7836,.8258,.8605,.8887,.9116,.93,.9447,.9564,.9658,.9732,.979,.9836,.9872,.99,.9923,.994,.9953,.9964,.9972,.9978,.9983,.9987,1);
+  --snappy:linear(0,.0321,.1099,.2117,.3226,.4326,.5354,.6277,.7078,.7754,.8313,.8764,.9121,.9398,.9607,.9762,.9874,.9951,1.0003,1.0035,1.0053,1.0061,1.0063,1.006,1.0055,1.0048,1.0041,1.0034,1.0028,1.0022,1.0017,1.0013,1);
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  --font:-apple-system,BlinkMacSystemFont,"Inter","SF Pro Text","Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue","Noto Sans",Arial,sans-serif;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0a0a0c; --card:rgba(30,30,33,.74); --solid:#1e1e21;
+  --label:#f5f5f7; --label2:#abaab1;
+  --fill:rgba(118,118,128,.20); --fill2:rgba(118,118,128,.34);
+  --line:rgba(235,235,245,.13); --edge:rgba(255,255,255,.10);
+  --accent:#c2410c; --accent-hover:#d0490f; --accent-text:#ff9560;
+  --tint:rgba(255,126,62,.17);
+  --ok:#4cd27c; --bad:#ff6b63;
+  --glow1:#a3430f; --glow2:#8a1f3c; --glow3:#1f2d52;
+  --shadow:0 2px 8px rgba(0,0,0,.4),0 32px 80px rgba(0,0,0,.6);
+}
+
+/* ── Base ───────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--label);font:400 15px/1.4 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.008em}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+svg{display:block;flex:none}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+h1:focus{outline:none}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ambient light: two warm pools and one cool, no animation */
+.ambient{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.ambient i{position:absolute;width:70vmax;height:70vmax;border-radius:50%;opacity:.42;background:radial-gradient(closest-side,var(--c),transparent)}
+.ambient i:nth-child(1){--c:var(--glow1);left:-22vmax;bottom:-34vmax}
+.ambient i:nth-child(2){--c:var(--glow2);right:-30vmax;bottom:-28vmax;opacity:.28}
+.ambient i:nth-child(3){--c:var(--glow3);right:-20vmax;top:-38vmax}
+
+/* ── Frame + card ───────────────────────────────────────── */
+main{position:relative;height:100%;height:100dvh;display:grid;place-items:center;padding:64px 16px 24px}
+.theme{position:fixed;z-index:5;top:max(14px,env(safe-area-inset-top));right:16px;width:44px;height:44px;border-radius:999px;display:grid;place-items:center;background:var(--card);box-shadow:0 0 0 .5px var(--line),0 4px 14px rgba(0,0,0,.08);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);transition:transform .16s var(--ease-out)}
+.theme svg{grid-area:1/1;transition:opacity .2s,transform .5s var(--snappy)}
+.theme .sun,[data-theme="dark"] .theme .moon{opacity:0;transform:rotate(-60deg) scale(.7)}
+[data-theme="dark"] .theme .sun{opacity:1;transform:none}
+
+.card{width:min(720px,100%);height:min(660px,100%);display:grid;grid-template-rows:48px minmax(0,1fr) 80px;border-radius:28px;background:var(--card);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--line),var(--shadow);overflow:hidden}
+
+.dots{display:flex;gap:7px;align-items:center;justify-content:center;padding-top:8px;transition:opacity .25s}
+.dots i{position:relative;width:6px;height:6px;border-radius:9px;background:var(--fill2)}
+.dots i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,#ff8a3d,#f0476a);opacity:0;transition:opacity .25s,transform .5s var(--snappy);transform:scale(.4)}
+.dots i.done::after{opacity:.45;transform:none}
+.dots i.now::after{opacity:1;transform:scale(1.5)}
+.card.no-dots .dots{opacity:0}
+
+.stage{position:relative;overflow:clip}  /* clip, not hidden: focus must never scroll the stage sideways */
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:12px 48px 4px;overflow-y:auto;scrollbar-width:thin;opacity:0;visibility:hidden;transform:translateX(calc(var(--dir,1) * 34px));
+  transition:opacity .18s var(--ease-out),transform .3s var(--ease-out),visibility 0s .3s}
+.screen.active{opacity:1;visibility:visible;transform:none;transition:opacity .34s var(--ease-out) .08s,transform .66s var(--spring) .06s,visibility 0s}
+.screen>*{flex:none}
+.screen.fill>.grow{flex:1 1 0;min-height:132px}
+
+h1{font-size:1.75rem;line-height:1.15;letter-spacing:.006em;font-weight:600;text-align:center;text-wrap:balance}
+.lead{color:var(--label2);text-align:center;max-width:46ch;margin-top:8px;text-wrap:pretty}
+.icon{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;margin-bottom:12px;color:#fff;background:linear-gradient(145deg,#ff8f45,#e83f63);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(232,80,60,.25)}
+.block{width:100%;max-width:520px;margin-top:20px}
+
+footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:0 24px;border-top:.5px solid var(--line);transition:opacity .25s,visibility 0s}
+.card.no-footer footer{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+
+/* ── Controls ───────────────────────────────────────────── */
+.btn{height:44px;padding:0 22px;border-radius:999px;font-weight:600;white-space:nowrap;transition:transform .16s var(--ease-out),background-color .2s,opacity .2s}
+.btn:active,.theme:active,.chip:active,.icon-btn:active{transform:scale(.96)}
+.primary{background:var(--accent);color:#fff;min-width:132px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.primary[aria-disabled="true"]{background:var(--fill2);color:var(--label2);box-shadow:none}
+.back{justify-self:start;display:flex;align-items:center;gap:4px;padding:0 16px 0 10px;background:var(--fill);font-weight:500}
+.next{justify-self:end}
+.plain{color:var(--accent-text);font-weight:500;padding:0 12px}
+@media (hover:hover) and (pointer:fine){
+  .primary:not([aria-disabled="true"]):hover{background:var(--accent-hover)}
+  .back:hover,.theme:hover{background:var(--fill2)}
+  .plain:hover{background:var(--tint)}
+  .row:hover,.net-btn:hover,.chip:hover{background:var(--fill)}
+}
+
+.field{position:relative;display:block}
+.input{width:100%;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--solid) 80%,transparent);outline:none;transition:border-color .16s,box-shadow .16s}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3.5px var(--tint)}
+.input[aria-invalid="true"]{border-color:var(--bad)}
+.input::placeholder{color:var(--label2);opacity:.8}
+.search svg{position:absolute;left:13px;top:13px;color:var(--label2)}
+.search .input{padding-left:40px}
+
+.group{background:color-mix(in srgb,var(--solid) 72%,transparent);border:.5px solid var(--line);border-radius:16px}
+.scroll{overflow-y:auto;padding:4px;scrollbar-width:thin}
+.row{width:100%;min-height:48px;display:flex;align-items:center;gap:12px;padding:6px 12px;border-radius:12px;text-align:left;cursor:pointer;transition:background-color .12s}
+.row .main{flex:1;min-width:0}
+.row b{display:block;font-weight:500}
+.row small{display:block;color:var(--label2);font-size:13px}
+.row .check{color:var(--accent-text);opacity:0;transform:scale(.6);transition:opacity .15s,transform .45s var(--snappy)}
+.row.cand{background:var(--fill)}
+.row[aria-selected="true"]{background:var(--tint)}
+.row[aria-selected="true"] .check{opacity:1;transform:none}
+.empty{padding:32px;text-align:center;color:var(--label2)}
+
+/* greeting */
+.welcome{justify-content:center;padding-bottom:36px}
+.arc{width:230px;height:66px;margin-bottom:6px;overflow:visible}
+.arc circle{transform-box:fill-box;transform-origin:center;animation:dot-in .7s var(--snappy) backwards;animation-delay:calc(var(--i) * 45ms + 150ms)}
+@keyframes dot-in{from{opacity:0;transform:scale(.3)}}
+.hello{position:relative;width:100%;height:110px}
+.hello span{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(3rem,9vw,4.75rem);font-weight:600;letter-spacing:-.025em;white-space:nowrap;opacity:0;clip-path:inset(-20% 0 -20% 0);filter:blur(6px);transform:translateY(-8px);transition:opacity .45s var(--ease-out),filter .45s var(--ease-out),transform .45s var(--ease-out)}
+.hello span.on{opacity:1;filter:none;transform:none;animation:write 1.1s cubic-bezier(.77,0,.175,1) backwards}
+@keyframes write{from{clip-path:inset(-20% 100% -20% 0)}}
+.welcome h1{margin-top:10px}
+.welcome .btn{margin-top:32px;min-width:176px}
+.wordmark{position:absolute;bottom:2px;font-weight:600;font-size:13px;color:var(--label2);letter-spacing:.04em}
+
+/* keyboard */
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:600px}
+.chip{min-height:52px;padding:6px 10px;border-radius:14px;border:1px solid var(--line);text-align:center;transition:background-color .15s,border-color .15s,box-shadow .15s,transform .16s var(--ease-out)}
+.chip b{display:block;font-weight:600;font-size:14px}
+.chip small{display:block;color:var(--label2);font-size:12px}
+.chip[aria-checked="true"]{background:var(--tint);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.kbd{width:100%;max-width:600px;margin-top:14px;display:grid;gap:4px}
+.kbd div{display:flex;gap:4px;justify-content:center}
+.key{flex:0 1 40px;height:32px;display:grid;place-items:center;border-radius:7px;background:var(--solid);box-shadow:0 1px 0 var(--line),0 0 0 .5px var(--line);font-size:14px;transition:transform .12s var(--ease-out),background-color .12s}
+.key.down{background:var(--accent);color:#fff;transform:translateY(1px) scale(.94);transition:none}
+.kbd-test{max-width:600px;margin-top:14px}
+
+/* network */
+.net-head{display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:6px;color:var(--label2);font-size:13px}
+.net-head .btn{height:32px;font-size:13px}
+.net-list{display:flex;flex-direction:column}
+.net{flex:none}
+.net-btn small.ok{color:var(--ok)}
+.meta{display:flex;align-items:center;gap:10px;color:var(--label2)}
+.bars rect{fill:var(--fill2)} .bars rect.on{fill:var(--label)}
+.expand{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .4s var(--spring),visibility 0s .4s}
+.expand>div{overflow:hidden;min-height:0}
+.net.open .expand{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .5s var(--spring),visibility 0s}
+.join{display:flex;gap:8px;padding:8px 12px 4px}
+.join .field{flex:1}
+.join .btn{min-width:92px;display:grid;place-items:center}
+.err{color:var(--bad);font-size:13px;min-height:18px;line-height:18px}
+.join+.err{padding:0 14px 4px}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+/* toggles */
+.settings .item{display:flex;gap:16px;align-items:center;padding:11px 16px;cursor:pointer}
+.settings .item+.item{border-top:.5px solid var(--line)}
+.settings .item span:first-child{flex:1}
+.settings b{display:block;font-weight:500}
+.settings small{display:block;color:var(--label2);font-size:13px}
+.switch{position:relative;flex:none;width:46px;height:28px;border-radius:99px;background:var(--fill2);transition:background-color .2s}
+.switch::before{content:"";position:absolute;inset:-8px 0}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:99px;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.25);transition:transform .49s var(--snappy)}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]::after{transform:translateX(18px)}
+.note{display:flex;gap:10px;margin-top:12px;color:var(--label2);font-size:13px}
+
+/* account */
+.form{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;max-width:560px}
+.form label>span.t{display:block;font-size:13px;font-weight:500;margin:0 0 5px 2px}
+.form .help{display:block;font-size:12.5px;min-height:34px;margin:4px 2px 0;color:var(--label2);line-height:1.35}
+.form .help.bad{color:var(--bad)} .form .help.good{color:var(--ok)}
+.pw .input{padding-right:46px}
+.icon-btn{position:absolute;right:2px;top:2px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--label2)}
+.meter{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:7px 2px 0}
+.meter i{height:4px;border-radius:4px;background:var(--fill2);overflow:hidden}
+.meter i::after{content:"";display:block;height:100%;background:var(--m,#c3231b);transform:scaleX(0);transform-origin:left;transition:transform .45s var(--spring),background-color .2s}
+.meter i.on::after{transform:none}
+.form .settings{grid-column:1/-1}
+
+/* applying */
+.center{justify-content:center}
+.ring{width:128px;height:128px;margin-bottom:20px}
+.ring circle{opacity:.16;transform-box:fill-box;transform-origin:center;transition:opacity .3s,transform .5s var(--snappy);transform:scale(.7)}
+.ring circle.on{opacity:1;transform:none}
+.tasks{list-style:none;width:min(320px,100%);margin-top:22px}
+.tasks li{display:flex;align-items:center;gap:10px;height:32px;color:var(--label2);opacity:.45;transition:opacity .3s,color .3s}
+.tasks li.run,.tasks li.done{opacity:1}
+.tasks li.run{color:var(--label);font-weight:500}
+.tasks .st{width:16px;height:16px;display:grid;place-items:center}
+.tasks .st>*{grid-area:1/1;opacity:0;transition:opacity .2s,transform .45s var(--snappy)}
+.tasks .st svg{color:var(--ok);transform:scale(.5)}
+.tasks .run .spin{opacity:1}
+.tasks .done .st svg{opacity:1;transform:none}
+
+/* done */
+.avatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin-bottom:12px;color:#fff;font-size:24px;font-weight:600;background:linear-gradient(145deg,#ff8f45,#e83f63)}
+.summary{display:grid;grid-template-columns:auto 1fr;max-width:420px;padding:4px 16px}
+.summary dt,.summary dd{padding:8px 0;border-top:.5px solid var(--line)}
+.summary dt{color:var(--label2);padding-right:24px}
+.summary dd{text-align:right;font-weight:500;overflow-wrap:anywhere}
+.summary dt:first-of-type,.summary dd:first-of-type{border:0}
+#start{margin-top:20px;min-width:220px}
+
+/* ── Placeholder desktop ────────────────────────────────── */
+.desktop{position:fixed;inset:0;z-index:4;opacity:0;visibility:hidden;transform:scale(1.04);transition:opacity .35s var(--ease-out),transform .35s var(--ease-out),visibility 0s .35s;background:radial-gradient(90% 70% at 15% 100%,var(--glow1),transparent 70%),radial-gradient(80% 70% at 95% 90%,var(--glow2),transparent 70%),radial-gradient(70% 60% at 80% 0%,var(--glow3),transparent 70%),var(--bg)}
+.desktop.on{opacity:1;visibility:visible;transform:none;transition:opacity .9s var(--ease-out),transform 1.03s var(--spring),visibility 0s}
+.glass{background:var(--card);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--line),0 8px 28px rgba(0,0,0,.12)}
+.topbar{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 70px 0 16px;font-size:13px;font-weight:600}
+.desktop.on~.theme{top:40px}
+.hi{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.hi .btn{background:var(--card);box-shadow:0 0 0 .5px var(--line)}
+.dock{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:10px;border-radius:24px}
+.dock span{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--solid);color:var(--label);box-shadow:0 0 0 .5px var(--line)}
+
+/* ── Small screens, accessibility ───────────────────────── */
+@media (max-width:640px){
+  main{padding:66px 8px 8px}
+  .card{height:100%;border-radius:24px}
+  .screen{padding:8px 18px}
+  .form{grid-template-columns:1fr}
+  .form .help{min-height:20px}
+  .chips{grid-template-columns:repeat(2,1fr)}
+  .key{height:30px;font-size:12px;border-radius:5px}
+  .kbd,.kbd div{gap:3px}
+  footer{padding:0 12px;gap:4px}
+  footer .btn{padding:0 14px;min-width:0}
+  footer .plain{white-space:normal;line-height:1.2;padding:0 4px;font-size:13px}
+}
+@media (max-height:700px){
+  main{padding-top:58px;padding-bottom:8px}
+  .icon{display:none}
+  .avatar{width:48px;height:48px;font-size:18px;margin-bottom:8px}
+  .summary{margin-top:12px}
+  .summary dt,.summary dd{padding:4px 0}
+  #start{margin-top:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .screen,.screen.active,.desktop,.desktop.on{transform:none;transition:opacity .2s,visibility 0s}
+  .screen:not(.active),.desktop:not(.on){transition:opacity .2s,visibility 0s .2s}
+  .arc circle,.hello span.on{animation:none}
+  .hello span{transform:none;filter:none}
+  .switch::after,.expand,.net.open .expand,.meter i::after,.ring circle,.row .check,.theme svg{transition-duration:.01s}
+  .btn:active,.chip:active,.key.down{transform:none}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .card,.glass,.theme{background:var(--solid);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .ambient{display:none}
+}
+/* ── Boot handoff: begins on the last frame of the boot animation ── */
+.boot{position:fixed;inset:0;z-index:10;transition:opacity .32s var(--ease-out)}
+.boot .black{position:absolute;inset:0;background:#000}
+.boot svg{position:relative;display:block;width:100%;height:100%;overflow:visible}
+.boot.done{opacity:0;pointer-events:none}
+.theme{transition:transform .16s var(--ease-out),opacity .4s var(--ease-out)}
+.booting .card,.booting .theme{opacity:0}
+.booting .welcome>*{opacity:0}
+.booting .arc circle,.booting .hello span{animation:none!important}
+
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s}
+</style>
+</head>
+<body class="booting">
+
+<!-- Final frame of the boot animation, redrawn as vectors on its 1920×1080 canvas -->
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="black" id="boot-black"></div>
+  <svg viewBox="0 0 1920 1080">
+    <defs>
+      <clipPath id="boot-clip"><rect id="boot-wipe" x="0" y="0" width="1920" height="1080"/></clipPath>
+      <filter id="boot-blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8"/></filter>
+    </defs>
+    <path fill="#fff" fill-rule="evenodd" clip-path="url(#boot-clip)" id="boot-text" d="M870.59 558.00C869.69 557.88 867.67 556.91 866.85 556.20C866.11 555.55 865.17 554.30 864.95 553.65C864.85 553.37 864.62 552.93 864.45 552.66C864.17 552.24 864.08 551.84 863.81 549.80C863.51 547.53 863.50 547.17 863.50 540.33L863.50 533.23L863.87 532.87L864.23 532.50L865.87 532.50C866.78 532.50 867.62 532.56 867.75 532.62C868.22 532.88 868.25 533.32 868.25 540.50L868.25 547.46L868.68 549.18C869.14 551.00 869.17 551.06 869.98 552.08C870.36 552.57 870.74 552.86 871.53 553.27L872.56 553.81L874.25 553.81L875.95 553.81L877.04 553.26C878.61 552.47 879.69 551.20 880.11 549.62C880.25 549.11 880.46 548.43 880.58 548.12C880.78 547.61 880.81 546.90 880.84 540.38C880.87 533.57 880.88 533.18 881.10 532.88C881.33 532.57 881.39 532.56 883.01 532.53C884.49 532.50 884.73 532.53 885.09 532.74C885.36 532.91 885.51 533.12 885.56 533.40C885.60 533.63 885.62 539.08 885.60 545.53L885.56 557.24L885.28 557.53C885.01 557.79 884.88 557.81 883.24 557.84C881.01 557.87 881.00 557.87 881.00 556.26C881.00 555.41 880.95 555.10 880.80 554.95C880.54 554.69 880.42 554.70 880.16 555.01C878.87 556.57 876.94 557.78 875.37 558.00C874.44 558.14 871.65 558.14 870.59 558.00ZM937.06 557.98C936.54 557.92 935.89 557.73 935.44 557.51C935.02 557.31 934.48 557.08 934.22 557.00C933.96 556.92 933.59 556.73 933.40 556.57C933.22 556.41 932.89 556.20 932.67 556.09C932.24 555.86 930.31 553.99 929.62 553.12C929.37 552.81 929.10 552.37 929.01 552.12C928.91 551.88 928.68 551.43 928.49 551.12C928.30 550.81 928.06 550.14 927.95 549.60C927.85 549.07 927.67 548.42 927.56 548.16C927.09 547.05 927.09 543.22 927.55 542.05C927.66 541.78 927.83 541.12 927.93 540.58C928.04 540.00 928.26 539.36 928.47 539.02C928.66 538.70 928.90 538.24 929.00 538.00C929.31 537.26 930.86 535.40 931.57 534.91C931.79 534.76 932.00 534.55 932.04 534.45C932.08 534.35 932.39 534.12 932.72 533.95C933.05 533.78 933.40 533.56 933.49 533.45C933.58 533.34 934.00 533.14 934.42 533.01C934.84 532.88 935.52 532.61 935.94 532.42L936.69 532.06L939.88 532.06L943.06 532.06L943.94 532.45C944.42 532.67 945.04 532.92 945.31 533.00C945.59 533.09 945.98 533.28 946.19 533.43C946.39 533.59 946.79 533.83 947.07 533.97C948.07 534.48 950.02 536.63 950.77 538.05C951.74 539.88 951.87 540.26 952.14 542.03C952.48 544.26 952.49 545.94 952.15 548.17C951.95 549.46 951.80 550.04 951.57 550.43C951.40 550.73 951.14 551.28 951.00 551.66C950.86 552.04 950.65 552.42 950.55 552.51C950.44 552.60 950.25 552.87 950.13 553.12C949.84 553.68 947.75 555.80 947.21 556.08C946.99 556.19 946.64 556.41 946.44 556.57C946.23 556.72 945.84 556.92 945.56 557.00C945.29 557.09 944.75 557.32 944.38 557.52C943.90 557.76 943.35 557.91 942.63 558.00C941.38 558.15 938.31 558.14 937.06 557.98ZM1058.20 557.98C1057.70 557.92 1056.94 557.69 1056.39 557.45C1055.86 557.22 1055.28 556.99 1055.10 556.95C1054.91 556.91 1054.57 556.71 1054.35 556.52C1054.12 556.32 1053.82 556.12 1053.67 556.08C1053.37 555.98 1051.27 553.96 1050.65 553.16C1050.43 552.87 1050.13 552.37 1049.99 552.04C1049.85 551.71 1049.60 551.24 1049.44 551.00C1049.28 550.76 1049.06 550.13 1048.95 549.60C1048.85 549.07 1048.67 548.42 1048.56 548.16C1048.10 547.06 1048.10 543.25 1048.56 542.00C1048.67 541.69 1048.85 541.02 1048.95 540.51C1049.06 539.95 1049.27 539.35 1049.49 539.01C1049.69 538.69 1049.94 538.22 1050.05 537.96C1050.37 537.18 1051.74 535.58 1052.90 534.65C1053.79 533.92 1055.24 533.00 1055.49 533.00C1055.60 533.00 1056.04 532.83 1056.47 532.63C1057.57 532.11 1058.51 531.97 1060.94 531.97C1063.21 531.97 1064.46 532.13 1065.06 532.50C1065.27 532.62 1065.75 532.82 1066.14 532.93C1066.52 533.04 1067.03 533.27 1067.26 533.45C1067.50 533.63 1067.91 533.89 1068.19 534.03C1068.99 534.44 1070.75 536.31 1071.24 537.28C1071.80 538.37 1071.71 538.65 1070.66 538.95C1070.26 539.06 1069.67 539.32 1069.33 539.53C1068.96 539.77 1068.51 539.94 1068.14 539.97C1067.58 540.02 1067.52 540.00 1067.24 539.62C1066.39 538.48 1064.85 537.17 1064.08 536.94C1063.80 536.85 1063.25 536.65 1062.88 536.49C1062.30 536.26 1061.95 536.21 1060.81 536.21C1059.61 536.21 1059.35 536.25 1058.74 536.52C1058.36 536.70 1057.83 536.91 1057.56 537.00C1056.37 537.38 1054.31 539.58 1053.93 540.86C1053.82 541.22 1053.62 541.70 1053.48 541.94C1052.86 542.99 1052.90 547.05 1053.53 548.33C1053.70 548.66 1053.91 549.16 1054.00 549.43C1054.42 550.73 1056.24 552.55 1057.75 553.18C1059.42 553.89 1059.47 553.90 1061.12 553.85C1062.63 553.81 1062.73 553.79 1063.78 553.32C1064.68 552.92 1065.04 552.66 1065.90 551.83C1066.47 551.27 1067.05 550.62 1067.19 550.38C1067.45 549.94 1067.45 549.94 1068.32 549.94C1069.09 549.95 1069.31 550.01 1070.01 550.40C1070.45 550.64 1070.98 550.88 1071.19 550.93C1072.02 551.13 1072.11 551.65 1071.44 552.39C1071.20 552.66 1071.00 552.96 1071.00 553.06C1071.00 553.42 1068.97 555.61 1068.31 555.96C1068.11 556.07 1067.74 556.31 1067.50 556.50C1067.26 556.69 1066.92 556.88 1066.75 556.93C1066.58 556.98 1066.02 557.21 1065.50 557.44C1064.94 557.69 1064.17 557.91 1063.58 557.99C1062.45 558.15 1059.45 558.14 1058.20 557.98ZM1090.50 558.04C1089.41 557.96 1088.39 557.74 1087.73 557.46C1087.36 557.29 1086.78 557.10 1086.44 557.01C1086.09 556.93 1085.60 556.72 1085.34 556.55C1085.09 556.39 1084.58 556.12 1084.22 555.96C1083.86 555.80 1083.48 555.57 1083.38 555.45C1083.28 555.33 1083.00 555.13 1082.76 555.00C1082.02 554.62 1079.43 551.95 1079.00 551.12C1078.91 550.95 1078.69 550.62 1078.50 550.38C1078.32 550.13 1078.08 549.71 1077.97 549.42C1077.86 549.14 1077.62 548.70 1077.45 548.45C1077.28 548.19 1077.07 547.67 1076.99 547.27C1076.91 546.88 1076.72 546.28 1076.55 545.94C1076.06 544.88 1075.94 543.73 1075.94 540.00C1075.94 536.31 1076.04 535.34 1076.55 534.21C1076.72 533.85 1076.91 533.24 1076.99 532.85C1077.07 532.46 1077.28 531.93 1077.46 531.67C1077.63 531.41 1077.90 530.91 1078.06 530.56C1078.22 530.20 1078.41 529.87 1078.49 529.82C1078.57 529.77 1078.75 529.50 1078.90 529.21C1079.46 528.11 1081.91 525.56 1082.89 525.05C1083.12 524.94 1083.53 524.66 1083.79 524.43C1084.05 524.21 1084.41 524.00 1084.60 523.96C1084.79 523.92 1085.19 523.72 1085.50 523.51C1085.81 523.30 1086.37 523.07 1086.75 522.99C1087.13 522.91 1087.63 522.75 1087.88 522.62C1088.62 522.24 1089.30 522.12 1091.28 522.00C1093.84 521.85 1096.72 522.02 1097.71 522.38C1098.11 522.53 1098.88 522.78 1099.42 522.94C1099.97 523.10 1100.57 523.35 1100.77 523.50C1100.97 523.64 1101.36 523.84 1101.64 523.94C1101.92 524.04 1102.35 524.28 1102.61 524.48C1102.86 524.68 1103.20 524.91 1103.38 525.00C1103.55 525.09 1103.86 525.33 1104.08 525.55C1104.29 525.76 1104.80 526.26 1105.20 526.65C1106.63 528.05 1107.61 529.28 1107.99 530.17C1108.12 530.46 1108.36 530.91 1108.54 531.17C1108.73 531.44 1108.93 531.89 1109.00 532.17C1109.08 532.46 1109.30 533.05 1109.50 533.50C1109.87 534.33 1109.97 534.87 1110.32 537.98C1110.55 540.00 1110.53 540.86 1110.13 543.81C1109.92 545.35 1109.78 546.00 1109.50 546.62C1109.30 547.07 1109.07 547.69 1108.99 548.00C1108.92 548.31 1108.72 548.74 1108.56 548.95C1108.39 549.17 1108.16 549.59 1108.05 549.89C1107.93 550.19 1107.74 550.55 1107.62 550.69C1107.51 550.83 1107.22 551.22 1106.99 551.56C1106.57 552.19 1103.81 555.00 1103.61 555.00C1103.56 555.00 1103.32 555.17 1103.09 555.37C1102.85 555.58 1102.39 555.86 1102.07 556.00C1101.74 556.14 1101.30 556.37 1101.10 556.52C1100.89 556.66 1100.38 556.89 1099.96 557.02C1099.53 557.15 1098.85 557.39 1098.44 557.56C1098.01 557.73 1097.16 557.91 1096.47 557.99C1095.37 558.11 1091.88 558.14 1090.50 558.04ZM1124.71 557.99C1123.94 557.91 1123.36 557.77 1122.77 557.51C1122.30 557.30 1121.68 557.08 1121.38 557.01C1121.08 556.95 1120.69 556.77 1120.51 556.63C1120.33 556.48 1119.94 556.25 1119.64 556.11C1118.86 555.74 1117.33 554.47 1116.67 553.64C1116.36 553.25 1115.86 552.55 1115.55 552.07C1114.71 550.75 1114.83 550.13 1115.96 549.94C1116.24 549.90 1116.83 549.69 1117.27 549.48C1118.19 549.04 1119.27 548.88 1119.57 549.13C1119.68 549.22 1119.88 549.52 1120.03 549.80C1120.17 550.08 1120.51 550.58 1120.80 550.91C1121.38 551.61 1123.18 553.00 1123.48 553.00C1123.60 553.00 1124.05 553.18 1124.50 553.40L1125.31 553.81L1127.69 553.81C1129.97 553.81 1130.11 553.80 1130.94 553.48C1131.42 553.30 1132.07 553.06 1132.38 552.95C1132.74 552.82 1133.29 552.43 1133.92 551.85C1134.87 550.96 1134.90 550.91 1135.20 549.88C1135.57 548.56 1135.57 548.32 1135.19 547.07C1134.96 546.31 1134.76 545.94 1134.40 545.56C1133.66 544.80 1132.72 544.05 1132.37 543.94C1132.20 543.89 1131.81 543.69 1131.50 543.50C1131.19 543.31 1130.60 543.08 1130.19 543.00C1129.78 542.91 1129.01 542.69 1128.48 542.49C1127.96 542.30 1127.11 542.08 1126.59 542.01C1126.07 541.94 1125.23 541.72 1124.73 541.52C1124.22 541.32 1123.50 541.09 1123.12 541.00C1122.75 540.92 1122.21 540.70 1121.94 540.51C1121.66 540.32 1121.23 540.09 1120.97 540.01C1120.33 539.80 1119.64 539.26 1118.33 537.94C1117.62 537.22 1117.13 536.61 1116.98 536.25C1116.85 535.94 1116.64 535.49 1116.51 535.25C1116.17 534.63 1116.00 533.53 1116.00 532.07C1116.01 530.41 1116.18 529.25 1116.55 528.53C1116.71 528.20 1116.91 527.71 1117.00 527.44C1117.30 526.48 1119.04 524.43 1119.94 523.97C1120.21 523.83 1120.61 523.59 1120.81 523.43C1121.02 523.28 1121.43 523.08 1121.73 523.00C1122.02 522.93 1122.68 522.70 1123.18 522.50C1124.00 522.17 1124.31 522.12 1126.38 522.00C1129.29 521.83 1131.45 521.99 1132.56 522.45C1132.97 522.62 1133.66 522.87 1134.08 523.01C1134.50 523.14 1134.92 523.34 1135.01 523.45C1135.10 523.56 1135.46 523.79 1135.80 523.96C1136.91 524.52 1138.43 525.95 1139.19 527.15C1140.46 529.13 1140.44 529.79 1139.12 530.07C1138.88 530.12 1138.31 530.35 1137.85 530.58C1136.46 531.28 1135.68 531.10 1135.11 529.96C1134.80 529.36 1133.84 528.27 1133.40 528.02C1133.23 527.93 1132.85 527.66 1132.54 527.43C1132.23 527.19 1131.89 527.00 1131.79 527.00C1131.68 527.00 1131.08 526.82 1130.45 526.60C1129.41 526.25 1129.17 526.21 1127.75 526.21C1126.43 526.20 1126.10 526.24 1125.61 526.46C1125.29 526.61 1124.72 526.81 1124.34 526.92C1123.94 527.04 1123.40 527.33 1123.05 527.62C1122.71 527.90 1122.40 528.12 1122.35 528.12C1122.30 528.12 1122.11 528.39 1121.93 528.72C1121.76 529.05 1121.50 529.50 1121.35 529.73C1121.06 530.19 1120.90 531.90 1121.05 532.92C1121.16 533.60 1121.84 534.66 1122.63 535.34C1123.45 536.05 1125.12 536.83 1126.38 537.07C1126.96 537.19 1127.72 537.39 1128.06 537.52C1128.40 537.66 1129.25 537.87 1129.94 538.00C1130.64 538.12 1131.43 538.34 1131.70 538.47C1131.97 538.61 1132.59 538.84 1133.08 538.99C1133.57 539.13 1134.11 539.36 1134.29 539.50C1134.47 539.64 1134.82 539.85 1135.09 539.96C1135.97 540.32 1138.46 542.61 1139.02 543.56C1139.22 543.91 1139.49 544.33 1139.63 544.50C1139.85 544.80 1140.10 545.72 1140.40 547.47C1140.52 548.15 1140.50 548.51 1140.25 549.97C1140.06 551.12 1139.87 551.85 1139.68 552.19C1139.52 552.46 1139.25 552.94 1139.08 553.26C1138.75 553.87 1136.69 556.00 1136.43 556.00C1136.34 556.00 1136.04 556.19 1135.76 556.43C1135.48 556.66 1135.07 556.89 1134.84 556.94C1134.62 556.99 1134.02 557.21 1133.50 557.44C1132.85 557.73 1132.22 557.90 1131.44 557.99C1130.15 558.14 1126.34 558.14 1124.71 557.99ZM839.47 557.88C839.21 557.84 838.89 557.71 838.75 557.59C838.50 557.38 838.50 557.27 838.50 540.39L838.50 523.39L838.83 523.13C839.16 522.88 839.23 522.88 849.27 522.88C859.06 522.88 859.38 522.88 859.61 523.11C859.83 523.33 859.85 523.54 859.85 524.98C859.85 526.45 859.83 526.63 859.60 526.83C859.36 527.05 858.88 527.07 851.51 527.12C845.11 527.18 843.62 527.22 843.46 527.36C843.27 527.51 843.25 528.04 843.25 532.62C843.25 537.64 843.25 537.71 843.51 537.95C843.76 538.18 844.11 538.19 850.39 538.25L856.99 538.31L857.34 538.66L857.69 539.01L857.65 540.66C857.62 542.11 857.58 542.34 857.36 542.56C857.13 542.80 856.91 542.81 850.38 542.88C844.36 542.93 843.61 542.96 843.43 543.14C843.25 543.33 843.23 544.02 843.24 550.21C843.25 554.47 843.21 557.20 843.14 557.40C843.07 557.58 842.88 557.77 842.73 557.83C842.40 557.94 840.18 557.97 839.47 557.88ZM891.18 557.57C890.89 557.28 890.88 557.19 890.88 555.76C890.88 554.94 890.93 554.11 891.01 553.92C891.08 553.73 891.36 553.32 891.64 553.01C892.73 551.77 892.96 551.50 893.50 550.81C893.81 550.42 894.26 549.86 894.50 549.56C894.74 549.27 895.19 548.70 895.50 548.31C896.08 547.57 896.86 546.64 897.54 545.86C897.76 545.62 898.16 545.12 898.44 544.75C898.71 544.39 899.13 543.85 899.38 543.56C899.62 543.26 900.09 542.67 900.44 542.25C900.78 541.82 901.43 541.05 901.88 540.52C902.33 539.99 902.82 539.39 902.97 539.18C903.12 538.97 903.46 538.56 903.74 538.29C904.30 537.73 904.44 537.10 904.04 536.95C903.92 536.90 901.02 536.86 897.60 536.87C890.22 536.87 890.89 537.03 890.85 535.22C890.81 533.52 890.83 533.36 891.08 533.11C891.31 532.89 891.74 532.88 900.93 532.87C909.90 532.87 910.55 532.88 910.78 533.09C911.00 533.29 911.01 533.45 910.98 534.88L910.94 536.45L910.00 537.52C909.48 538.11 908.81 538.92 908.50 539.31C908.19 539.70 907.74 540.27 907.50 540.56C907.26 540.86 906.81 541.42 906.50 541.82C906.19 542.21 905.77 542.72 905.56 542.95C905.36 543.17 904.93 543.67 904.62 544.06C904.32 544.44 903.89 544.97 903.68 545.22C903.47 545.48 903.16 545.88 903.00 546.12C902.83 546.37 902.59 546.68 902.44 546.83C902.30 546.98 901.89 547.45 901.53 547.89C901.18 548.33 900.55 549.08 900.15 549.56C899.75 550.04 899.19 550.75 898.90 551.12C898.61 551.50 898.12 552.14 897.81 552.54C897.44 553.01 897.25 553.37 897.27 553.54L897.31 553.81L903.93 553.85C909.93 553.88 910.58 553.91 910.79 554.10C910.99 554.28 911.01 554.48 910.98 555.91C910.94 557.32 910.91 557.54 910.70 557.69C910.50 557.84 908.88 557.87 900.97 557.87L891.49 557.87L891.18 557.57ZM917.24 557.62C917.01 557.38 917.00 557.09 917.00 545.20C917.00 533.52 917.01 533.02 917.23 532.74C917.46 532.46 917.52 532.45 919.18 532.48C920.13 532.50 921.03 532.57 921.20 532.63C921.91 532.90 921.88 532.43 921.85 545.37L921.81 557.24L921.53 557.53C921.26 557.80 921.14 557.81 919.36 557.84C917.65 557.86 917.46 557.84 917.24 557.62ZM958.18 557.74C957.95 557.67 957.73 557.50 957.65 557.31C957.54 557.07 957.50 553.90 957.50 545.11L957.50 533.23L957.87 532.87L958.23 532.50L959.93 532.50L961.62 532.50L961.84 532.83C962.00 533.08 962.05 533.38 962.03 534.07C961.98 535.50 962.52 535.91 963.14 534.92C963.41 534.48 964.44 533.62 965.17 533.22C965.38 533.10 966.03 532.80 966.61 532.55C967.57 532.13 967.78 532.09 969.17 532.03C971.02 531.95 972.54 532.14 973.34 532.55C973.67 532.71 974.17 532.91 974.45 532.99C975.64 533.31 977.32 535.00 978.24 536.79C978.89 538.05 978.90 538.08 979.26 540.56L979.62 543.06L979.62 550.09L979.62 557.11L979.32 557.46C979.02 557.81 979.02 557.81 977.21 557.86C975.53 557.89 975.38 557.88 975.15 557.65C974.90 557.40 974.90 557.19 974.85 549.86L974.79 542.31L974.46 541.25C974.28 540.67 974.07 539.95 974.00 539.65C973.91 539.30 973.62 538.83 973.14 538.28C972.18 537.17 972.13 537.13 971.16 536.85C968.67 536.14 968.60 536.13 966.64 536.76C965.68 537.07 965.35 537.24 964.74 537.78C964.33 538.14 963.97 538.53 963.93 538.64C963.90 538.76 963.70 539.06 963.51 539.30C963.31 539.55 963.08 540.05 962.99 540.41C962.91 540.77 962.71 541.51 962.54 542.05C962.25 543.04 962.25 543.07 962.25 549.80C962.24 556.27 962.19 557.36 961.88 557.67C961.71 557.84 958.73 557.90 958.18 557.74ZM1032.29 557.69C1032.07 557.53 1032.06 557.04 1032.03 545.48C1032.01 538.86 1032.02 533.31 1032.06 533.16C1032.21 532.55 1032.39 532.50 1034.37 532.50C1036.86 532.50 1036.79 532.45 1036.88 534.52L1036.94 536.06L1037.34 536.10C1037.69 536.14 1037.78 536.08 1038.00 535.71C1038.32 535.18 1039.48 534.29 1040.31 533.94C1040.66 533.80 1041.13 533.57 1041.38 533.42C1041.89 533.10 1044.18 532.70 1044.81 532.82C1045.58 532.97 1045.69 533.21 1045.71 534.94C1045.73 536.89 1045.75 536.86 1043.88 537.08C1043.05 537.17 1042.34 537.33 1042.04 537.48C1041.77 537.62 1041.23 537.82 1040.83 537.94C1040.43 538.05 1039.93 538.30 1039.71 538.48C1039.49 538.67 1039.10 538.98 1038.84 539.17C1038.38 539.51 1037.42 540.83 1037.10 541.56C1036.98 541.85 1036.93 543.73 1036.88 549.65C1036.82 556.84 1036.80 557.38 1036.59 557.59C1036.40 557.78 1036.10 557.82 1034.45 557.84C1033.00 557.85 1032.47 557.82 1032.29 557.69ZM995.47 557.61C995.16 557.43 995.19 556.81 995.55 556.20C995.71 555.92 995.94 555.34 996.05 554.91C996.15 554.48 996.38 553.92 996.55 553.66C996.72 553.40 996.93 552.91 997.00 552.56C997.08 552.22 997.28 551.69 997.45 551.40C997.63 551.10 997.88 550.47 998.01 549.99C998.15 549.51 998.39 548.91 998.56 548.65C998.73 548.40 998.92 547.91 999.00 547.57C999.08 547.22 999.30 546.66 999.49 546.32C999.68 545.97 999.91 545.42 999.99 545.09C1000.07 544.76 1000.33 544.12 1000.57 543.67C1000.80 543.22 1001.00 542.73 1001.00 542.58C1001.00 542.43 1001.23 541.87 1001.50 541.33C1001.78 540.78 1002.00 540.21 1002.00 540.05C1002.00 539.90 1002.20 539.40 1002.44 538.94C1002.68 538.48 1002.94 537.83 1003.01 537.50C1003.09 537.16 1003.29 536.67 1003.46 536.41C1003.64 536.15 1003.89 535.55 1004.02 535.08C1004.15 534.60 1004.40 533.98 1004.56 533.70C1004.73 533.42 1004.92 532.91 1005.00 532.56C1005.07 532.22 1005.27 531.73 1005.44 531.47C1005.61 531.22 1005.85 530.62 1005.99 530.14C1006.12 529.66 1006.37 529.02 1006.54 528.73C1006.71 528.43 1006.94 527.85 1007.06 527.44C1007.18 527.03 1007.38 526.54 1007.52 526.35C1007.65 526.16 1007.87 525.61 1008.01 525.13C1008.24 524.28 1008.95 522.97 1009.35 522.66C1009.49 522.55 1010.15 522.50 1011.60 522.50C1013.47 522.50 1013.70 522.52 1014.08 522.76C1014.57 523.06 1014.80 523.45 1015.01 524.32C1015.09 524.66 1015.32 525.19 1015.51 525.50C1015.70 525.81 1015.92 526.33 1016.00 526.67C1016.07 527.00 1016.30 527.59 1016.50 527.98C1016.70 528.37 1016.93 528.97 1017.01 529.31C1017.09 529.66 1017.32 530.19 1017.51 530.50C1017.70 530.81 1017.92 531.34 1018.00 531.68C1018.08 532.03 1018.30 532.59 1018.50 532.93C1018.69 533.28 1018.93 533.84 1019.01 534.19C1019.10 534.53 1019.35 535.17 1019.58 535.60C1019.81 536.04 1020.00 536.53 1020.00 536.69C1020.00 536.85 1020.20 537.35 1020.43 537.80C1020.67 538.25 1020.94 538.89 1021.02 539.22C1021.10 539.54 1021.35 540.17 1021.58 540.60C1021.81 541.04 1022.00 541.53 1022.00 541.69C1022.00 541.85 1022.20 542.35 1022.43 542.80C1022.67 543.25 1022.94 543.89 1023.02 544.22C1023.10 544.54 1023.35 545.17 1023.58 545.60C1023.81 546.04 1024.00 546.52 1024.00 546.67C1024.00 546.83 1024.22 547.40 1024.50 547.94C1024.78 548.48 1025.00 549.04 1025.00 549.19C1025.00 549.33 1025.22 549.90 1025.50 550.44C1025.78 550.98 1026.00 551.54 1026.00 551.69C1026.00 551.84 1026.19 552.33 1026.43 552.77C1026.67 553.22 1026.93 553.86 1027.01 554.20C1027.09 554.54 1027.33 555.09 1027.54 555.42C1027.80 555.84 1027.94 556.24 1027.97 556.69C1028.06 557.67 1027.92 557.73 1025.48 557.70C1023.36 557.67 1023.26 557.64 1022.99 556.96C1022.91 556.74 1022.68 556.31 1022.50 556.00C1022.31 555.69 1022.08 555.13 1022.00 554.75C1021.92 554.37 1021.69 553.81 1021.50 553.50C1021.31 553.19 1021.08 552.63 1021.00 552.25C1020.91 551.87 1020.68 551.28 1020.49 550.94C1020.30 550.59 1020.06 550.00 1019.95 549.62C1019.75 548.88 1019.41 548.48 1018.84 548.26C1018.45 548.11 1004.81 548.06 1004.44 548.20C1004.08 548.34 1003.27 549.72 1002.99 550.66C1002.84 551.16 1002.62 551.71 1002.49 551.89C1002.37 552.06 1002.15 552.60 1002.02 553.09C1001.88 553.57 1001.63 554.19 1001.46 554.45C1001.28 554.72 1001.08 555.21 1001.00 555.54C1000.83 556.32 1000.61 556.74 1000.08 557.30L999.66 557.75L997.67 557.75C996.56 557.74 995.59 557.69 995.47 557.61ZM941.88 553.69C944.06 552.85 945.24 551.98 946.06 550.63C946.30 550.23 946.58 549.84 946.68 549.76C946.77 549.68 946.92 549.32 947.00 548.96C947.08 548.61 947.29 547.85 947.47 547.28C947.75 546.35 947.77 546.10 947.72 544.72C947.68 543.68 947.59 543.04 947.45 542.72C947.34 542.46 947.17 541.88 947.08 541.44C946.90 540.60 946.61 540.12 945.51 538.83C945.21 538.48 944.84 538.11 944.70 538.01C944.55 537.91 944.23 537.64 943.97 537.42C943.71 537.19 943.41 537.00 943.30 537.00C943.19 537.00 942.67 536.82 942.15 536.61C941.28 536.25 941.06 536.21 939.88 536.21C938.68 536.21 938.47 536.24 937.56 536.61C936.10 537.19 935.89 537.31 935.09 537.97C934.18 538.72 933.15 540.12 932.91 540.91C932.81 541.25 932.61 541.75 932.47 542.03C931.88 543.17 931.89 547.06 932.50 548.25C932.65 548.54 932.84 549.02 932.93 549.31C933.08 549.80 934.54 551.88 934.74 551.88C934.79 551.88 935.12 552.12 935.47 552.43C935.83 552.73 936.30 553.02 936.53 553.07C936.75 553.11 937.12 553.26 937.35 553.40C937.57 553.54 937.91 553.69 938.10 553.75C938.67 553.92 941.39 553.88 941.88 553.69ZM1096.00 553.61C1096.38 553.47 1097.08 553.24 1097.56 553.10C1098.04 552.96 1098.61 552.72 1098.81 552.57C1099.02 552.41 1099.43 552.16 1099.72 552.01C1100.36 551.69 1102.63 549.47 1102.94 548.87C1103.06 548.63 1103.32 548.26 1103.51 548.03C1103.71 547.81 1103.93 547.40 1104.00 547.11C1104.08 546.83 1104.31 546.28 1104.51 545.89C1105.03 544.89 1105.55 541.39 1105.45 539.56C1105.33 537.45 1104.92 535.04 1104.58 534.43C1104.41 534.13 1104.18 533.61 1104.07 533.26C1103.95 532.92 1103.74 532.48 1103.59 532.30C1103.44 532.11 1103.20 531.77 1103.06 531.55C1102.61 530.83 1101.39 529.40 1100.97 529.12C1100.75 528.96 1100.39 528.68 1100.19 528.49C1099.98 528.29 1099.62 528.05 1099.38 527.95C1099.13 527.85 1098.75 527.63 1098.51 527.45C1098.28 527.28 1097.79 527.07 1097.41 526.99C1097.04 526.92 1096.33 526.71 1095.83 526.53C1095.03 526.25 1094.76 526.22 1093.19 526.22C1091.66 526.23 1091.31 526.27 1090.44 526.55C1089.89 526.72 1089.15 526.93 1088.80 527.00C1088.44 527.08 1087.96 527.28 1087.73 527.45C1087.50 527.63 1087.13 527.85 1086.90 527.94C1085.96 528.34 1083.51 530.76 1082.96 531.84C1082.84 532.06 1082.61 532.45 1082.44 532.70C1082.27 532.95 1082.06 533.39 1081.99 533.67C1081.91 533.96 1081.69 534.55 1081.50 535.00C1081.05 536.03 1080.88 537.46 1080.88 540.06C1080.88 542.76 1081.04 544.11 1081.50 545.12C1081.70 545.57 1081.92 546.16 1081.99 546.44C1082.06 546.72 1082.27 547.14 1082.44 547.38C1082.62 547.62 1082.89 548.06 1083.04 548.37C1083.37 549.06 1086.05 551.76 1086.64 552.00C1086.87 552.10 1087.23 552.30 1087.44 552.45C1087.65 552.61 1088.57 552.99 1089.50 553.30L1091.19 553.87L1093.25 553.87C1095.02 553.87 1095.41 553.83 1096.00 553.61ZM1017.26 543.75C1017.54 543.59 1017.57 543.28 1017.32 542.93C1017.23 542.79 1017.08 542.43 1017.00 542.12C1016.92 541.81 1016.66 541.17 1016.43 540.70C1016.19 540.22 1016.00 539.70 1016.00 539.55C1016.00 539.40 1015.81 538.91 1015.58 538.48C1015.35 538.04 1015.10 537.41 1015.01 537.06C1014.93 536.72 1014.70 536.16 1014.50 535.81C1014.31 535.47 1014.11 534.96 1014.06 534.69C1014.01 534.41 1013.79 533.85 1013.57 533.44C1013.35 533.02 1013.10 532.41 1013.01 532.06C1012.93 531.72 1012.62 530.99 1012.34 530.44C1011.58 528.99 1011.19 529.03 1010.92 530.56C1010.88 530.84 1010.65 531.42 1010.42 531.85C1010.19 532.29 1010.00 532.78 1010.00 532.94C1010.00 533.10 1009.81 533.59 1009.58 534.02C1009.35 534.46 1009.10 535.09 1009.01 535.44C1008.93 535.78 1008.73 536.29 1008.57 536.56C1008.41 536.84 1008.15 537.48 1008.00 537.99C1007.85 538.50 1007.59 539.12 1007.43 539.36C1007.27 539.61 1007.08 540.07 1007.01 540.39C1006.94 540.71 1006.68 541.38 1006.44 541.89C1005.95 542.92 1005.88 543.53 1006.23 543.77C1006.53 543.98 1016.86 543.96 1017.26 543.75ZM918.29 526.99C917.71 526.82 916.96 525.90 916.69 525.02C916.48 524.33 916.48 524.24 916.67 523.67C917.02 522.63 917.32 522.26 918.09 521.92C919.10 521.47 919.36 521.45 920.16 521.73C921.12 522.07 921.61 522.44 921.89 523.05C922.14 523.62 922.20 524.68 922.00 525.38C921.86 525.88 920.99 526.79 920.46 526.99C920.04 527.15 918.84 527.15 918.29 526.99Z"/>
+    <path id="boot-glow" fill="#ff7a32" opacity=".26" filter="url(#boot-blur)" d="M822.18 539.88L822.24 540.17L822.30 540.47L822.36 540.76L822.48 541.06L822.60 541.37L822.69 541.67L822.75 541.98L822.82 542.29L822.85 542.60L822.84 542.90L822.88 543.21L822.95 543.53L822.98 543.85L822.96 544.15L822.95 544.46L822.94 544.78L822.95 545.10L822.97 545.42L822.98 545.74L822.97 546.06L822.95 546.38L822.88 546.69L822.84 547.00L822.81 547.32L822.76 547.64L822.68 547.95L822.59 548.25L822.48 548.55L822.37 548.84L822.25 549.14L822.15 549.44L822.08 549.75L821.97 550.06L821.81 550.33L821.62 550.59L821.43 550.85L821.26 551.12L821.09 551.39L820.93 551.66L820.73 551.90L820.51 552.14L820.32 552.39L820.13 552.64L819.95 552.90L819.74 553.13L819.51 553.36L819.32 553.60L819.09 553.82L818.82 554.01L818.56 554.20L818.29 554.38L818.07 554.59L817.84 554.80L817.56 554.97L817.26 555.10L816.99 555.27L816.73 555.44L816.47 555.60L816.23 555.79L815.95 555.93L815.62 556.02L815.30 556.11L815.01 556.23L814.71 556.33L814.39 556.40L814.09 556.50L813.82 556.62L813.55 556.74L813.26 556.83L812.92 556.85L812.59 556.88L812.29 556.94L811.98 556.98L811.65 556.98L811.32 556.97L811.00 556.97L810.68 556.96L810.37 556.97L810.07 556.97L809.76 556.97L809.46 556.96L809.17 556.96L808.89 556.97L808.60 556.95L808.29 556.89L808.01 556.88L807.76 556.93L807.50 556.96L807.24 556.98L807.00 557.02L806.76 557.08L806.52 557.13L806.29 557.22L806.08 557.34L805.87 557.48L805.69 557.69L805.48 557.87L805.27 558.02L805.07 558.21L804.86 558.42L804.66 558.61L804.45 558.84L804.24 559.05L804.01 559.25L803.80 559.48L803.58 559.73L803.35 559.96L803.11 560.18L802.87 560.36L802.62 560.58L802.37 560.78L802.11 560.95L801.85 561.09L801.58 561.20L801.31 561.36L801.03 561.57L800.76 561.77L800.48 561.95L800.19 562.05L799.90 562.10L799.61 562.21L799.31 562.32L799.01 562.42L798.71 562.57L798.40 562.69L798.10 562.76L797.79 562.81L797.48 562.86L797.17 562.94L796.86 562.98L796.55 562.97L796.24 562.97L795.93 562.98L795.62 562.99L795.30 562.99L794.99 562.98L794.67 562.98L794.35 562.97L794.04 562.96L793.71 562.95L793.39 562.96L793.07 562.94L792.76 562.88L792.45 562.81L792.13 562.76L791.82 562.69L791.53 562.57L791.25 562.40L790.96 562.27L790.65 562.20L790.35 562.10L790.06 561.98L789.77 561.85L789.48 561.71L789.21 561.56L788.94 561.39L788.67 561.22L788.39 561.07L788.13 560.89L787.87 560.71L787.63 560.50L787.38 560.30L787.13 560.11L786.89 559.91L786.67 559.68L786.47 559.41L786.24 559.20L786.02 558.98L785.83 558.72L785.62 558.48L785.40 558.26L785.22 558.01L785.04 557.74L784.89 557.45L784.77 557.13L784.61 556.85L784.43 556.61L784.25 556.37L784.06 556.14L783.92 555.85L783.85 555.52L783.76 555.19L783.64 554.91L783.51 554.63L783.39 554.35L783.29 554.06L783.21 553.75L783.13 553.46L783.05 553.16L783.02 552.83L783.02 552.48L782.98 552.17L782.93 551.87L782.90 551.56L782.90 551.23L782.90 550.92L782.89 550.61L782.90 550.30L782.91 549.99L782.94 549.67L783.01 549.34L783.03 549.04L783.03 548.75L783.02 548.48L783.03 548.20L783.03 547.93L783.04 547.65L783.02 547.40L782.95 547.16L782.88 546.93L782.82 546.69L782.76 546.46L782.65 546.24L782.49 546.04L782.30 545.85L782.17 545.64L782.02 545.43L781.83 545.23L781.64 545.03L781.44 544.83L781.24 544.62L781.02 544.41L780.77 544.21L780.52 544.00L780.28 543.78L780.07 543.55L779.86 543.32L779.68 543.08L779.50 542.84L779.28 542.59L779.06 542.34L778.90 542.09L778.79 541.82L778.65 541.55L778.49 541.28L778.29 541.01L778.07 540.74L777.94 540.45L777.87 540.17L777.78 539.88L777.68 539.59L777.60 539.29L777.45 539.00L777.32 538.70L777.25 538.39L777.19 538.09L777.16 537.79L777.13 537.49L777.08 537.18L777.04 536.87L777.03 536.56L777.04 536.26L777.04 535.95L777.04 535.64L777.04 535.33L777.03 535.02L777.04 534.71L777.05 534.39L777.04 534.07L777.03 533.75L777.02 533.43L777.05 533.11L777.11 532.80L777.15 532.49L777.19 532.17L777.25 531.86L777.31 531.54L777.45 531.26L777.61 530.99L777.70 530.68L777.79 530.38L777.92 530.09L778.05 529.81L778.19 529.53L778.37 529.26L778.57 529.01L778.76 528.76L778.90 528.48L779.03 528.19L779.18 527.92L779.39 527.68L779.60 527.44L779.79 527.19L780.02 526.97L780.26 526.76L780.46 526.52L780.67 526.29L780.90 526.08L781.14 525.87L781.38 525.67L781.62 525.47L781.85 525.27L782.07 525.05L782.35 524.89L782.64 524.75L782.89 524.57L783.16 524.40L783.42 524.24L783.66 524.06L783.93 523.91L784.27 523.84L784.60 523.76L784.89 523.64L785.16 523.51L785.45 523.41L785.76 523.32L786.07 523.26L786.35 523.15L786.64 523.07L786.95 523.00L787.26 522.96L787.57 522.91L787.89 522.88L788.22 522.89L788.54 522.88L788.87 522.90L789.18 522.90L789.49 522.89L789.79 522.89L790.09 522.90L790.39 522.91L790.68 522.91L790.96 522.90L791.24 522.90L791.52 522.89L791.80 522.90L792.06 522.87L792.29 522.80L792.55 522.77L792.80 522.74L793.04 522.68L793.28 522.63L793.51 522.57L793.74 522.49L793.94 522.33L794.14 522.17L794.36 522.03L794.56 521.87L794.76 521.68L794.97 521.50L795.18 521.30L795.39 521.10L795.61 520.91L795.81 520.67L796.03 520.42L796.25 520.21L796.48 520.01L796.72 519.80L796.96 519.62L797.20 519.42L797.45 519.19L797.71 519.04L797.97 518.91L798.23 518.74L798.50 518.53L798.77 518.32L799.04 518.15L799.33 518.01L799.61 517.88L799.90 517.76L800.19 517.63L800.48 517.51L800.78 517.43L801.08 517.38L801.38 517.29L801.68 517.18L801.99 517.14L802.29 517.14L802.59 517.12L802.90 517.06L803.21 517.04L803.51 517.04L803.82 517.02L804.13 517.02L804.45 517.02L804.76 517.01L805.07 517.02L805.38 517.03L805.70 517.04L806.02 517.04L806.34 517.04L806.67 517.03L806.98 517.06L807.29 517.13L807.61 517.15L807.94 517.18L808.23 517.29L808.53 517.39L808.84 517.48L809.13 517.60L809.43 517.68L809.74 517.78L810.03 517.91L810.32 518.04L810.60 518.17L810.86 518.37L811.10 518.59L811.36 518.76L811.65 518.90L811.92 519.05L812.16 519.27L812.40 519.48L812.65 519.67L812.88 519.89L813.10 520.11L813.34 520.32L813.57 520.53L813.78 520.77L813.99 521.01L814.17 521.27L814.37 521.52L814.57 521.76L814.78 521.99L814.96 522.24L815.12 522.53L815.25 522.83L815.40 523.11L815.58 523.35L815.74 523.62L815.89 523.88L816.03 524.16L816.12 524.49L816.22 524.79L816.31 525.10L816.38 525.43L816.48 525.71L816.60 525.98L816.69 526.28L816.76 526.59L816.83 526.89L816.90 527.18L816.96 527.48L817.00 527.79L817.00 528.13L816.99 528.46L816.99 528.78L816.97 529.11L816.97 529.42L816.97 529.72L816.96 530.03L816.96 530.32L816.98 530.60L816.99 530.89L817.00 531.17L816.99 531.45L816.99 531.73L816.98 532.00L817.00 532.26L817.05 532.51L817.09 532.76L817.13 533.01L817.19 533.24L817.24 533.48L817.34 533.70L817.47 533.91L817.64 534.11L817.85 534.30L818.06 534.50L818.23 534.71L818.40 534.92L818.58 535.13L818.77 535.35L818.98 535.56L819.22 535.77L819.46 535.99L819.73 536.20L819.94 536.43L820.13 536.68L820.32 536.92L820.50 537.17L820.67 537.42L820.87 537.67L821.08 537.93L821.22 538.20L821.35 538.47L821.51 538.75L821.71 539.02L821.92 539.30L822.09 539.59Z"/>
+    <path id="boot-blob" fill="#fff" d="M822.18 539.88L822.24 540.17L822.30 540.47L822.36 540.76L822.48 541.06L822.60 541.37L822.69 541.67L822.75 541.98L822.82 542.29L822.85 542.60L822.84 542.90L822.88 543.21L822.95 543.53L822.98 543.85L822.96 544.15L822.95 544.46L822.94 544.78L822.95 545.10L822.97 545.42L822.98 545.74L822.97 546.06L822.95 546.38L822.88 546.69L822.84 547.00L822.81 547.32L822.76 547.64L822.68 547.95L822.59 548.25L822.48 548.55L822.37 548.84L822.25 549.14L822.15 549.44L822.08 549.75L821.97 550.06L821.81 550.33L821.62 550.59L821.43 550.85L821.26 551.12L821.09 551.39L820.93 551.66L820.73 551.90L820.51 552.14L820.32 552.39L820.13 552.64L819.95 552.90L819.74 553.13L819.51 553.36L819.32 553.60L819.09 553.82L818.82 554.01L818.56 554.20L818.29 554.38L818.07 554.59L817.84 554.80L817.56 554.97L817.26 555.10L816.99 555.27L816.73 555.44L816.47 555.60L816.23 555.79L815.95 555.93L815.62 556.02L815.30 556.11L815.01 556.23L814.71 556.33L814.39 556.40L814.09 556.50L813.82 556.62L813.55 556.74L813.26 556.83L812.92 556.85L812.59 556.88L812.29 556.94L811.98 556.98L811.65 556.98L811.32 556.97L811.00 556.97L810.68 556.96L810.37 556.97L810.07 556.97L809.76 556.97L809.46 556.96L809.17 556.96L808.89 556.97L808.60 556.95L808.29 556.89L808.01 556.88L807.76 556.93L807.50 556.96L807.24 556.98L807.00 557.02L806.76 557.08L806.52 557.13L806.29 557.22L806.08 557.34L805.87 557.48L805.69 557.69L805.48 557.87L805.27 558.02L805.07 558.21L804.86 558.42L804.66 558.61L804.45 558.84L804.24 559.05L804.01 559.25L803.80 559.48L803.58 559.73L803.35 559.96L803.11 560.18L802.87 560.36L802.62 560.58L802.37 560.78L802.11 560.95L801.85 561.09L801.58 561.20L801.31 561.36L801.03 561.57L800.76 561.77L800.48 561.95L800.19 562.05L799.90 562.10L799.61 562.21L799.31 562.32L799.01 562.42L798.71 562.57L798.40 562.69L798.10 562.76L797.79 562.81L797.48 562.86L797.17 562.94L796.86 562.98L796.55 562.97L796.24 562.97L795.93 562.98L795.62 562.99L795.30 562.99L794.99 562.98L794.67 562.98L794.35 562.97L794.04 562.96L793.71 562.95L793.39 562.96L793.07 562.94L792.76 562.88L792.45 562.81L792.13 562.76L791.82 562.69L791.53 562.57L791.25 562.40L790.96 562.27L790.65 562.20L790.35 562.10L790.06 561.98L789.77 561.85L789.48 561.71L789.21 561.56L788.94 561.39L788.67 561.22L788.39 561.07L788.13 560.89L787.87 560.71L787.63 560.50L787.38 560.30L787.13 560.11L786.89 559.91L786.67 559.68L786.47 559.41L786.24 559.20L786.02 558.98L785.83 558.72L785.62 558.48L785.40 558.26L785.22 558.01L785.04 557.74L784.89 557.45L784.77 557.13L784.61 556.85L784.43 556.61L784.25 556.37L784.06 556.14L783.92 555.85L783.85 555.52L783.76 555.19L783.64 554.91L783.51 554.63L783.39 554.35L783.29 554.06L783.21 553.75L783.13 553.46L783.05 553.16L783.02 552.83L783.02 552.48L782.98 552.17L782.93 551.87L782.90 551.56L782.90 551.23L782.90 550.92L782.89 550.61L782.90 550.30L782.91 549.99L782.94 549.67L783.01 549.34L783.03 549.04L783.03 548.75L783.02 548.48L783.03 548.20L783.03 547.93L783.04 547.65L783.02 547.40L782.95 547.16L782.88 546.93L782.82 546.69L782.76 546.46L782.65 546.24L782.49 546.04L782.30 545.85L782.17 545.64L782.02 545.43L781.83 545.23L781.64 545.03L781.44 544.83L781.24 544.62L781.02 544.41L780.77 544.21L780.52 544.00L780.28 543.78L780.07 543.55L779.86 543.32L779.68 543.08L779.50 542.84L779.28 542.59L779.06 542.34L778.90 542.09L778.79 541.82L778.65 541.55L778.49 541.28L778.29 541.01L778.07 540.74L777.94 540.45L777.87 540.17L777.78 539.88L777.68 539.59L777.60 539.29L777.45 539.00L777.32 538.70L777.25 538.39L777.19 538.09L777.16 537.79L777.13 537.49L777.08 537.18L777.04 536.87L777.03 536.56L777.04 536.26L777.04 535.95L777.04 535.64L777.04 535.33L777.03 535.02L777.04 534.71L777.05 534.39L777.04 534.07L777.03 533.75L777.02 533.43L777.05 533.11L777.11 532.80L777.15 532.49L777.19 532.17L777.25 531.86L777.31 531.54L777.45 531.26L777.61 530.99L777.70 530.68L777.79 530.38L777.92 530.09L778.05 529.81L778.19 529.53L778.37 529.26L778.57 529.01L778.76 528.76L778.90 528.48L779.03 528.19L779.18 527.92L779.39 527.68L779.60 527.44L779.79 527.19L780.02 526.97L780.26 526.76L780.46 526.52L780.67 526.29L780.90 526.08L781.14 525.87L781.38 525.67L781.62 525.47L781.85 525.27L782.07 525.05L782.35 524.89L782.64 524.75L782.89 524.57L783.16 524.40L783.42 524.24L783.66 524.06L783.93 523.91L784.27 523.84L784.60 523.76L784.89 523.64L785.16 523.51L785.45 523.41L785.76 523.32L786.07 523.26L786.35 523.15L786.64 523.07L786.95 523.00L787.26 522.96L787.57 522.91L787.89 522.88L788.22 522.89L788.54 522.88L788.87 522.90L789.18 522.90L789.49 522.89L789.79 522.89L790.09 522.90L790.39 522.91L790.68 522.91L790.96 522.90L791.24 522.90L791.52 522.89L791.80 522.90L792.06 522.87L792.29 522.80L792.55 522.77L792.80 522.74L793.04 522.68L793.28 522.63L793.51 522.57L793.74 522.49L793.94 522.33L794.14 522.17L794.36 522.03L794.56 521.87L794.76 521.68L794.97 521.50L795.18 521.30L795.39 521.10L795.61 520.91L795.81 520.67L796.03 520.42L796.25 520.21L796.48 520.01L796.72 519.80L796.96 519.62L797.20 519.42L797.45 519.19L797.71 519.04L797.97 518.91L798.23 518.74L798.50 518.53L798.77 518.32L799.04 518.15L799.33 518.01L799.61 517.88L799.90 517.76L800.19 517.63L800.48 517.51L800.78 517.43L801.08 517.38L801.38 517.29L801.68 517.18L801.99 517.14L802.29 517.14L802.59 517.12L802.90 517.06L803.21 517.04L803.51 517.04L803.82 517.02L804.13 517.02L804.45 517.02L804.76 517.01L805.07 517.02L805.38 517.03L805.70 517.04L806.02 517.04L806.34 517.04L806.67 517.03L806.98 517.06L807.29 517.13L807.61 517.15L807.94 517.18L808.23 517.29L808.53 517.39L808.84 517.48L809.13 517.60L809.43 517.68L809.74 517.78L810.03 517.91L810.32 518.04L810.60 518.17L810.86 518.37L811.10 518.59L811.36 518.76L811.65 518.90L811.92 519.05L812.16 519.27L812.40 519.48L812.65 519.67L812.88 519.89L813.10 520.11L813.34 520.32L813.57 520.53L813.78 520.77L813.99 521.01L814.17 521.27L814.37 521.52L814.57 521.76L814.78 521.99L814.96 522.24L815.12 522.53L815.25 522.83L815.40 523.11L815.58 523.35L815.74 523.62L815.89 523.88L816.03 524.16L816.12 524.49L816.22 524.79L816.31 525.10L816.38 525.43L816.48 525.71L816.60 525.98L816.69 526.28L816.76 526.59L816.83 526.89L816.90 527.18L816.96 527.48L817.00 527.79L817.00 528.13L816.99 528.46L816.99 528.78L816.97 529.11L816.97 529.42L816.97 529.72L816.96 530.03L816.96 530.32L816.98 530.60L816.99 530.89L817.00 531.17L816.99 531.45L816.99 531.73L816.98 532.00L817.00 532.26L817.05 532.51L817.09 532.76L817.13 533.01L817.19 533.24L817.24 533.48L817.34 533.70L817.47 533.91L817.64 534.11L817.85 534.30L818.06 534.50L818.23 534.71L818.40 534.92L818.58 535.13L818.77 535.35L818.98 535.56L819.22 535.77L819.46 535.99L819.73 536.20L819.94 536.43L820.13 536.68L820.32 536.92L820.50 537.17L820.67 537.42L820.87 537.67L821.08 537.93L821.22 538.20L821.35 538.47L821.51 538.75L821.71 539.02L821.92 539.30L822.09 539.59Z"/>
+  </svg>
+</div>
+
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<main id="setup">
+  <div class="card" role="region" aria-label="ArcOS setup">
+    <div class="dots" id="dots" aria-hidden="true"></div>
+    <div class="stage" id="stage">
+
+      <section class="screen welcome" data-step="welcome">
+        <svg class="arc" id="arc" viewBox="0 0 230 66" aria-hidden="true"></svg>
+        <div class="hello" id="hello" aria-hidden="true"></div>
+        <h1 tabindex="-1">Welcome to ArcOS</h1>
+        <p class="lead">A few quick choices and your computer is ready.</p>
+        <button class="btn primary" id="begin">Get Started</button>
+        <div class="wordmark">ArcOS</div>
+      </section>
+
+      <section class="screen fill" data-step="language">
+        <div class="icon" data-icon="globe"></div>
+        <h1 tabindex="-1">Language &amp; Region</h1>
+        <p class="lead">This sets your system language, date, and number formats.</p>
+        <label class="field search block"><span class="sr">Search languages</span>
+          <span data-icon="search"></span>
+          <input class="input" id="lang-search" type="search" placeholder="Search languages or regions" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="lang-list">
+        </label>
+        <div class="group scroll grow block" id="lang-list" role="listbox" aria-label="Language and region" style="margin-top:10px;margin-bottom:8px"></div>
+      </section>
+
+      <section class="screen" data-step="keyboard">
+        <div class="icon" data-icon="keyboard"></div>
+        <h1 tabindex="-1">Keyboard Layout</h1>
+        <p class="lead">Pick a layout, then try it below.</p>
+        <div class="chips block" id="layouts" role="radiogroup" aria-label="Keyboard layout"></div>
+        <div class="kbd" id="kbd" aria-hidden="true"></div>
+        <label class="field kbd-test block"><span class="sr">Keyboard test</span>
+          <input class="input" id="kbd-test" placeholder="Type here to test your keyboard" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+      </section>
+
+      <section class="screen fill" data-step="network">
+        <div class="icon" data-icon="wifi"></div>
+        <h1 tabindex="-1">Connect to Wi-Fi</h1>
+        <p class="lead">Used for updates and setting the time. You can also do this later.</p>
+        <div class="block net-head"><span id="net-status" role="status"></span><button class="btn plain" id="rescan">Scan Again</button></div>
+        <div class="group scroll grow net-list block" id="net-list" style="margin:0 0 8px"></div>
+      </section>
+
+      <section class="screen" data-step="privacy">
+        <div class="icon" data-icon="shield"></div>
+        <h1 tabindex="-1">Your Data Stays Here</h1>
+        <p class="lead">ArcOS works fully offline. Your files and settings are stored on this computer, and nothing is shared unless you turn it on.</p>
+        <div class="group settings block" id="privacy"></div>
+        <p class="note block"><span data-icon="lock"></span>No ArcOS account is needed. You can change these later in Settings.</p>
+      </section>
+
+      <section class="screen" data-step="account">
+        <h1 tabindex="-1">Create Your Account</h1>
+        <p class="lead">This is the administrator account for this computer.</p>
+        <form class="form block" id="account" novalidate autocomplete="off">
+          <label><span class="t">Full name</span>
+            <input class="input" id="fullName" autocomplete="off" aria-describedby="h-fullName">
+            <span class="help" id="h-fullName" aria-live="polite"></span></label>
+          <label><span class="t">Username</span>
+            <input class="input" id="username" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32" aria-describedby="h-username">
+            <span class="help" id="h-username" aria-live="polite"></span></label>
+          <label><span class="t">Password</span>
+            <span class="field pw"><input class="input" id="password" type="password" autocomplete="new-password" aria-describedby="h-password">
+              <button type="button" class="icon-btn" id="reveal" aria-label="Show passwords" aria-pressed="false" data-icon="eye"></button></span>
+            <span class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="help" id="h-password" aria-live="polite"></span></label>
+          <label><span class="t">Confirm password</span>
+            <input class="input" id="confirm" type="password" autocomplete="new-password" aria-describedby="h-confirm">
+            <span class="help" id="h-confirm" aria-live="polite"></span></label>
+          <div class="group settings" id="login-pref"></div>
+        </form>
+      </section>
+
+      <section class="screen center" data-step="applying">
+        <svg class="ring" id="ring" viewBox="0 0 128 128" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></svg>
+        <h1 tabindex="-1">Setting Up Your Computer</h1>
+        <ul class="tasks" id="tasks"></ul>
+        <p class="err" id="apply-error" role="alert"></p>
+        <button class="btn plain" id="retry" hidden>Try Again</button>
+      </section>
+
+      <section class="screen" data-step="ready">
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+        <h1 tabindex="-1" id="ready-title"></h1>
+        <p class="lead">Here’s how your computer is set up.</p>
+        <dl class="group summary block" id="summary"></dl>
+        <button class="btn primary" id="start">Start Using ArcOS</button>
+      </section>
+    </div>
+
+    <footer>
+      <button class="btn back" id="back"><span data-icon="chevron"></span>Back</button>
+      <button class="btn plain" id="skip" hidden>Continue without Internet</button>
+      <span></span>
+      <button class="btn primary next" id="next" style="grid-column:3;grid-row:1">Continue</button>
+    </footer>
+  </div>
+</main>
+
+<div class="desktop" id="desktop" inert>
+  <div class="topbar glass"><span>ArcOS</span><span id="clock"></span></div>
+  <div class="hi">
+    <h1 tabindex="-1" id="desk-title"></h1>
+    <p>This is a placeholder desktop.</p>
+    <button class="btn" id="replay">Replay Setup</button>
+  </div>
+  <div class="dock glass" aria-hidden="true"><span data-icon="folder"></span><span data-icon="terminal"></span><span data-icon="globe"></span><span data-icon="gear"></span></div>
+</div>
+
+<button class="theme" id="theme" aria-label="Dark mode" aria-pressed="false"></button>
+
+<script>
+'use strict';
+/* ═══ 1. Data (swap for real system queries) ═════════════ */
+const LOCALES = [
+  // id, native name, English name / region
+  ['en_US','English (United States)','English, United States'],
+  ['en_GB','English (United Kingdom)','English, United Kingdom'],
+  ['bg_BG','Български (България)','Bulgarian, Bulgaria'],
+  ['de_DE','Deutsch (Deutschland)','German, Germany'],
+  ['fr_FR','Français (France)','French, France'],
+  ['es_ES','Español (España)','Spanish, Spain'],
+  ['es_MX','Español (México)','Spanish, Mexico'],
+  ['it_IT','Italiano (Italia)','Italian, Italy'],
+  ['pt_PT','Português (Portugal)','Portuguese, Portugal'],
+  ['pt_BR','Português (Brasil)','Portuguese, Brazil'],
+  ['nl_NL','Nederlands (Nederland)','Dutch, Netherlands'],
+  ['pl_PL','Polski (Polska)','Polish, Poland'],
+  ['el_GR','Ελληνικά (Ελλάδα)','Greek, Greece'],
+  ['uk_UA','Українська (Україна)','Ukrainian, Ukraine'],
+  ['tr_TR','Türkçe (Türkiye)','Turkish, Turkey'],
+  ['ja_JP','日本語（日本）','Japanese, Japan'],
+  ['ko_KR','한국어 (대한민국)','Korean, South Korea'],
+  ['zh_CN','简体中文（中国）','Chinese Simplified, China']
+];
+
+/* Each layout: 4 rows as [unshifted, shifted]. Positions follow KEY_CODES. */
+const KEY_CODES = [
+  ['Backquote','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal'],
+  ['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP','BracketLeft','BracketRight','Backslash'],
+  ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote'],
+  ['KeyZ','KeyX','KeyC','KeyV','KeyB','KeyN','KeyM','Comma','Period','Slash']
+];
+const LAYOUTS = [
+  {id:'us', xkb:['us',''], name:'kUS', sub:'QWERTY', rows:[
+    ['`1234567890-=','~!@#$%^&*()_+'],['qwertyuiop[]\\','QWERTYUIOP{}|'],["asdfghjkl;'",'ASDFGHJKL:"'],['zxcvbnm,./','ZXCVBNM<>?']]},
+  {id:'uk', xkb:['gb',''], name:'kUK', sub:'QWERTY', rows:[
+    ['`1234567890-=','¬!"£$%^&*()_+'],['qwertyuiop[]#','QWERTYUIOP{}~'],["asdfghjkl;'",'ASDFGHJKL:@'],['zxcvbnm,./','ZXCVBNM<>?']]},
+  {id:'de', xkb:['de',''], name:'kDE', sub:'QWERTZ', rows:[
+    ['^1234567890ß´','°!"§$%&/()=?`'],['qwertzuiopü+#',"QWERTZUIOPÜ*'"],['asdfghjklöä','ASDFGHJKLÖÄ'],['yxcvbnm,.-','YXCVBNM;:_']]},
+  {id:'fr', xkb:['fr',''], name:'kFR', sub:'AZERTY', rows:[
+    ['²&é"\'(-è_çà)=','²1234567890°+'],['azertyuiop^$*','AZERTYUIOP¨£µ'],['qsdfghjklmù','QSDFGHJKLM%'],['wxcvbn,;:!','WXCVBN?./§']]},
+  {id:'bg-ph', xkb:['bg','phonetic'], name:'kBG', sub:'kPh', rows:[
+    ['ч1234567890-=','Ч!@№$%€§*()–+'],['явертъуиопшщю','ЯВЕРТЪУИОПШЩЮ'],["асдфгхйкл;'",'АСДФГХЙКЛ:"'],['зьцжбнм,./','ЗѝЦЖБНМ„“?']]},
+  {id:'bg-bds', xkb:['bg',''], name:'kBG', sub:'kBDS', rows:[
+    ['(1234567890-.',')!?+"%=:/–№$€'],[',уеишщксдзц;„','ыУЕИШЩКСДЗЦ§“'],['ьяаожгтнвмч','ѝЯАОЖГТНВМЧ'],['юйъэфхпрлб','ЮЙЪЭФХПРЛБ']]}
+];
+
+const NETWORKS = [
+  {ssid:'Arc Studio', signal:4, secure:true},
+  {ssid:'Home-5G', signal:3, secure:true},
+  {ssid:'Café Guest', signal:3, secure:false},
+  {ssid:'TP-Link_8F2A', signal:2, secure:true},
+  {ssid:'Vivacom_Fiber', signal:2, secure:true},
+  {ssid:'Library Free Wi-Fi', signal:1, secure:false}
+];
+
+const PRIVACY = [   // state key, title key, description key
+  ['crashReports','crash','crashD'], ['usageStats','usage','usageD'],
+  ['location','loc','locD'], ['updateCheck','upd','updD']
+];
+
+const RESERVED = ['root','bin','daemon','mail','ftp','http','nobody','dbus','systemd','sddm','gdm','git','uuidd','admin','wheel','sys','adm','lp','games'];
+
+/* ═══ Translations — one object per language; {v} and {n} are placeholders ═══ */
+const I18N = {
+en:{welcome:'Welcome to ArcOS',welcomeLead:'A few quick choices and your computer is ready.',getStarted:'Get Started',back:'Back',cont:'Continue',skip:'Continue without Internet',
+langTitle:'Language & Region',langLead:'This sets your system language, date, and number formats.',langSearch:'Search languages or regions',langSearchLabel:'Search languages',langList:'Language and region',langEmpty:'No matching languages. Try a country or an English name.',
+kbTitle:'Keyboard Layout',kbLead:'Pick a layout, then try it below.',kbTest:'Type here to test your keyboard',kbTestLabel:'Keyboard test',kbGroup:'Keyboard layout',kUS:'US',kUK:'United Kingdom',kDE:'German',kFR:'French',kBG:'Bulgarian',kPh:'Phonetic',kBDS:'BDS',
+wifiTitle:'Connect to Wi-Fi',wifiLead:'Used for updates and setting the time. You can also do this later.',scanAgain:'Scan Again',scanning:'Looking for networks…',connectedTo:'Connected to {v}',found:'Networks found: {n}',connected:'Connected',connecting:'Connecting…',join:'Join',password:'Password',netPwErr:'Enter the network password (at least 8 characters).',signal:'Signal {n} of 4',
+privTitle:'Your Data Stays Here',privLead:'ArcOS works fully offline. Your files and settings are stored on this computer, and nothing is shared unless you turn it on.',privNote:'No ArcOS account is needed. You can change these later in Settings.',crash:'Send crash reports',crashD:'Technical details about a crash. No files or personal content.',usage:'Share usage statistics',usageD:'Anonymous counts of which features are used.',loc:'Location services',locD:'Lets apps you approve find where you are.',upd:'Check for updates automatically',updD:'Contacts package mirrors once a day.',
+reqPw:'Require password at login',reqPwD:'Recommended if other people can reach this computer.',accTitle:'Create Your Account',accLead:'This is the administrator account for this computer.',fullName:'Full name',username:'Username',confirmL:'Confirm password',showPw:'Show passwords',
+hUser:'Lowercase, no spaces.',hHome:'Home folder: {v}',pw0:'At least 8 characters.',pw1:'Weak. Make it longer.',pw2:'Fair. Add more length or symbols.',pw3:'Good password.',pw4:'Strong password.',match:'Passwords match',eName:'Enter your name.',eUser:'Choose a username.',eStart:'Start with a lowercase letter or _.',eChars:'Use only a–z, 0–9, - and _.',eReserved:'That name is used by the system.',ePass:'Use at least 8 characters.',eConfirm:'Type the password again.',eMismatch:'The passwords don’t match.',
+applying:'Setting Up Your Computer',progress:'Setup progress',tLocale:'Setting locale…',tKeyboard:'Configuring keyboard…',tNetwork:'Saving network…',tPrivacy:'Applying privacy choices…',tUser:'Creating user account…',tDesktop:'Preparing desktop…',applyErr:'Setup couldn’t finish this step. Try again.',retry:'Try Again',
+allSet:'You’re all set, {v}',readyLead:'Here’s how your computer is set up.',sLang:'Language',sKeyboard:'Keyboard',sNetwork:'Network',sSharing:'Sharing',sAccount:'Account',sLogin:'At login',offline:'Offline',allOff:'Everything off',optsOn:'Options on: {n}',pwReq:'Password required',autoLogin:'Signs in automatically',start:'Start Using ArcOS',deskHi:'Welcome, {v}',deskNote:'This is a placeholder desktop.',replay:'Replay Setup',darkMode:'Dark mode',region:'ArcOS setup'},
+
+bg:{welcome:'Добре дошли в ArcOS',welcomeLead:'Няколко бързи избора и компютърът ви е готов.',getStarted:'Начало',back:'Назад',cont:'Напред',skip:'Продължаване без интернет',
+langTitle:'Език и регион',langLead:'Определя езика на системата и формата на датите и числата.',langSearch:'Търсене на език или регион',langSearchLabel:'Търсене на език',langList:'Език и регион',langEmpty:'Няма съвпадения. Опитайте с държава или английско име.',
+kbTitle:'Клавиатурна подредба',kbLead:'Изберете подредба и я изпробвайте отдолу.',kbTest:'Пишете тук, за да изпробвате клавиатурата',kbTestLabel:'Проверка на клавиатурата',kbGroup:'Клавиатурна подредба',kUS:'САЩ',kUK:'Великобритания',kDE:'Немска',kFR:'Френска',kBG:'Българска',kPh:'Фонетична',kBDS:'БДС',
+wifiTitle:'Свързване с Wi-Fi',wifiLead:'Нужно е за актуализации и сверяване на часа. Може и по-късно.',scanAgain:'Ново търсене',scanning:'Търсене на мрежи…',connectedTo:'Свързано с {v}',found:'Намерени мрежи: {n}',connected:'Свързано',connecting:'Свързване…',join:'Свързване',password:'Парола',netPwErr:'Въведете паролата за мрежата (поне 8 знака).',signal:'Сигнал {n} от 4',
+privTitle:'Данните ви остават тук',privLead:'ArcOS работи напълно офлайн. Файловете и настройките се пазят на този компютър и нищо не се споделя, освен ако не го включите.',privNote:'Не е нужен акаунт в ArcOS. Можете да промените това по-късно в Настройки.',crash:'Изпращане на доклади за сривове',crashD:'Технически подробности за срива. Без файлове и лично съдържание.',usage:'Споделяне на статистика за употребата',usageD:'Анонимни данни кои функции се използват.',loc:'Услуги за местоположение',locD:'Одобрените от вас приложения виждат къде сте.',upd:'Автоматична проверка за актуализации',updD:'Свързва се с огледалните сървъри веднъж дневно.',
+reqPw:'Изискване на парола при вход',reqPwD:'Препоръчва се, ако други имат достъп до компютъра.',accTitle:'Създайте акаунт',accLead:'Това е администраторският акаунт на този компютър.',fullName:'Пълно име',username:'Потребителско име',confirmL:'Потвърдете паролата',showPw:'Показване на паролите',
+hUser:'Малки латински букви, без интервали.',hHome:'Домашна папка: {v}',pw0:'Поне 8 знака.',pw1:'Слаба. Направете я по-дълга.',pw2:'Средна. Добавете знаци или символи.',pw3:'Добра парола.',pw4:'Силна парола.',match:'Паролите съвпадат',eName:'Въведете името си.',eUser:'Изберете потребителско име.',eStart:'Започнете с малка латинска буква или _.',eChars:'Само a–z, 0–9, - и _.',eReserved:'Това име се използва от системата.',ePass:'Използвайте поне 8 знака.',eConfirm:'Въведете паролата отново.',eMismatch:'Паролите не съвпадат.',
+applying:'Настройване на компютъра',progress:'Напредък на настройката',tLocale:'Задаване на езика…',tKeyboard:'Настройване на клавиатурата…',tNetwork:'Запазване на мрежата…',tPrivacy:'Прилагане на настройките за поверителност…',tUser:'Създаване на акаунта…',tDesktop:'Подготовка на работния плот…',applyErr:'Тази стъпка не завърши. Опитайте отново.',retry:'Опитайте отново',
+allSet:'Всичко е готово, {v}',readyLead:'Ето как е настроен компютърът ви.',sLang:'Език',sKeyboard:'Клавиатура',sNetwork:'Мрежа',sSharing:'Споделяне',sAccount:'Акаунт',sLogin:'При вход',offline:'Офлайн',allOff:'Всичко е изключено',optsOn:'Включени опции: {n}',pwReq:'Изисква се парола',autoLogin:'Автоматичен вход',start:'Към ArcOS',deskHi:'Добре дошли, {v}',deskNote:'Това е примерен работен плот.',replay:'Настройка отначало',darkMode:'Тъмен режим',region:'Настройка на ArcOS'},
+
+de:{welcome:'Willkommen bei ArcOS',welcomeLead:'Ein paar kurze Angaben, und dein Computer ist bereit.',getStarted:'Los geht’s',back:'Zurück',cont:'Weiter',skip:'Ohne Internet fortfahren',
+langTitle:'Sprache & Region',langLead:'Legt die Systemsprache sowie Datums- und Zahlenformate fest.',langSearch:'Sprachen oder Regionen suchen',langSearchLabel:'Sprachen suchen',langList:'Sprache und Region',langEmpty:'Keine Treffer. Versuche ein Land oder den englischen Namen.',
+kbTitle:'Tastaturlayout',kbLead:'Wähle ein Layout und probiere es unten aus.',kbTest:'Hier tippen, um die Tastatur zu testen',kbTestLabel:'Tastaturtest',kbGroup:'Tastaturlayout',kUS:'US',kUK:'Großbritannien',kDE:'Deutsch',kFR:'Französisch',kBG:'Bulgarisch',kPh:'Phonetisch',kBDS:'BDS',
+wifiTitle:'Mit WLAN verbinden',wifiLead:'Für Updates und die Uhrzeit. Das geht auch später.',scanAgain:'Erneut suchen',scanning:'Netzwerke werden gesucht…',connectedTo:'Verbunden mit {v}',found:'Gefundene Netzwerke: {n}',connected:'Verbunden',connecting:'Verbinden…',join:'Verbinden',password:'Passwort',netPwErr:'Gib das Netzwerkpasswort ein (mindestens 8 Zeichen).',signal:'Signal {n} von 4',
+privTitle:'Deine Daten bleiben hier',privLead:'ArcOS funktioniert vollständig offline. Dateien und Einstellungen bleiben auf diesem Computer, und nichts wird geteilt, solange du es nicht einschaltest.',privNote:'Kein ArcOS-Konto nötig. Du kannst alles später in den Einstellungen ändern.',crash:'Absturzberichte senden',crashD:'Technische Details zum Absturz. Keine Dateien oder persönlichen Inhalte.',usage:'Nutzungsstatistik teilen',usageD:'Anonyme Zählung der genutzten Funktionen.',loc:'Ortungsdienste',locD:'Von dir erlaubte Apps können deinen Standort ermitteln.',upd:'Automatisch nach Updates suchen',updD:'Fragt einmal täglich die Paketspiegel ab.',
+reqPw:'Passwort bei der Anmeldung verlangen',reqPwD:'Empfohlen, wenn andere an diesen Computer kommen.',accTitle:'Erstelle dein Konto',accLead:'Dies ist das Administratorkonto dieses Computers.',fullName:'Vollständiger Name',username:'Benutzername',confirmL:'Passwort bestätigen',showPw:'Passwörter anzeigen',
+hUser:'Kleinbuchstaben, keine Leerzeichen.',hHome:'Persönlicher Ordner: {v}',pw0:'Mindestens 8 Zeichen.',pw1:'Schwach. Mach es länger.',pw2:'Mittel. Mehr Zeichen oder Symbole.',pw3:'Gutes Passwort.',pw4:'Starkes Passwort.',match:'Passwörter stimmen überein',eName:'Gib deinen Namen ein.',eUser:'Wähle einen Benutzernamen.',eStart:'Beginne mit Kleinbuchstabe oder _.',eChars:'Nur a–z, 0–9, - und _.',eReserved:'Diesen Namen nutzt das System.',ePass:'Mindestens 8 Zeichen verwenden.',eConfirm:'Gib das Passwort erneut ein.',eMismatch:'Die Passwörter stimmen nicht überein.',
+applying:'Dein Computer wird eingerichtet',progress:'Fortschritt',tLocale:'Sprache wird eingestellt…',tKeyboard:'Tastatur wird konfiguriert…',tNetwork:'Netzwerk wird gespeichert…',tPrivacy:'Datenschutz wird angewendet…',tUser:'Benutzerkonto wird erstellt…',tDesktop:'Schreibtisch wird vorbereitet…',applyErr:'Dieser Schritt ist fehlgeschlagen. Versuche es erneut.',retry:'Erneut versuchen',
+allSet:'Alles bereit, {v}',readyLead:'So ist dein Computer eingerichtet.',sLang:'Sprache',sKeyboard:'Tastatur',sNetwork:'Netzwerk',sSharing:'Teilen',sAccount:'Konto',sLogin:'Anmeldung',offline:'Offline',allOff:'Alles aus',optsOn:'Aktive Optionen: {n}',pwReq:'Mit Passwort',autoLogin:'Automatisch',start:'ArcOS verwenden',deskHi:'Willkommen, {v}',deskNote:'Dies ist ein Platzhalter-Schreibtisch.',replay:'Einrichtung wiederholen',darkMode:'Dunkelmodus',region:'ArcOS-Einrichtung'},
+
+fr:{welcome:'Bienvenue dans ArcOS',welcomeLead:'Quelques choix rapides et votre ordinateur est prêt.',getStarted:'Commencer',back:'Retour',cont:'Continuer',skip:'Continuer sans Internet',
+langTitle:'Langue et région',langLead:'Définit la langue du système et les formats de date et de nombres.',langSearch:'Rechercher une langue ou une région',langSearchLabel:'Rechercher une langue',langList:'Langue et région',langEmpty:'Aucun résultat. Essayez un pays ou un nom anglais.',
+kbTitle:'Disposition du clavier',kbLead:'Choisissez une disposition et essayez-la ci-dessous.',kbTest:'Tapez ici pour tester votre clavier',kbTestLabel:'Test du clavier',kbGroup:'Disposition du clavier',kUS:'États-Unis',kUK:'Royaume-Uni',kDE:'Allemand',kFR:'Français',kBG:'Bulgare',kPh:'Phonétique',kBDS:'BDS',
+wifiTitle:'Connexion Wi-Fi',wifiLead:'Sert aux mises à jour et au réglage de l’heure. Possible aussi plus tard.',scanAgain:'Relancer',scanning:'Recherche de réseaux…',connectedTo:'Connecté à {v}',found:'Réseaux trouvés : {n}',connected:'Connecté',connecting:'Connexion…',join:'Rejoindre',password:'Mot de passe',netPwErr:'Saisissez le mot de passe du réseau (8 caractères minimum).',signal:'Signal {n} sur 4',
+privTitle:'Vos données restent ici',privLead:'ArcOS fonctionne entièrement hors ligne. Vos fichiers et réglages restent sur cet ordinateur, et rien n’est partagé sans votre accord.',privNote:'Aucun compte ArcOS requis. Modifiable plus tard dans les Réglages.',crash:'Envoyer les rapports de plantage',crashD:'Détails techniques du plantage. Aucun fichier ni contenu personnel.',usage:'Partager les statistiques d’usage',usageD:'Comptage anonyme des fonctions utilisées.',loc:'Services de localisation',locD:'Les apps autorisées peuvent vous localiser.',upd:'Rechercher les mises à jour',updD:'Contacte les miroirs de paquets une fois par jour.',
+reqPw:'Exiger le mot de passe à la connexion',reqPwD:'Recommandé si d’autres ont accès à cet ordinateur.',accTitle:'Créez votre compte',accLead:'C’est le compte administrateur de cet ordinateur.',fullName:'Nom complet',username:'Nom d’utilisateur',confirmL:'Confirmer le mot de passe',showPw:'Afficher les mots de passe',
+hUser:'Minuscules, sans espaces.',hHome:'Dossier personnel : {v}',pw0:'8 caractères minimum.',pw1:'Faible. Allongez-le.',pw2:'Moyen. Ajoutez des caractères ou symboles.',pw3:'Bon mot de passe.',pw4:'Mot de passe fort.',match:'Les mots de passe correspondent',eName:'Saisissez votre nom.',eUser:'Choisissez un nom d’utilisateur.',eStart:'Commencez par une minuscule ou _.',eChars:'Seulement a–z, 0–9, - et _.',eReserved:'Ce nom est utilisé par le système.',ePass:'Utilisez au moins 8 caractères.',eConfirm:'Saisissez à nouveau le mot de passe.',eMismatch:'Les mots de passe diffèrent.',
+applying:'Configuration de votre ordinateur',progress:'Progression',tLocale:'Réglage de la langue…',tKeyboard:'Configuration du clavier…',tNetwork:'Enregistrement du réseau…',tPrivacy:'Application de la confidentialité…',tUser:'Création du compte…',tDesktop:'Préparation du bureau…',applyErr:'Cette étape a échoué. Réessayez.',retry:'Réessayer',
+allSet:'Tout est prêt, {v}',readyLead:'Voici la configuration de votre ordinateur.',sLang:'Langue',sKeyboard:'Clavier',sNetwork:'Réseau',sSharing:'Partage',sAccount:'Compte',sLogin:'Connexion',offline:'Hors ligne',allOff:'Tout désactivé',optsOn:'Options activées : {n}',pwReq:'Mot de passe exigé',autoLogin:'Automatique',start:'Commencer avec ArcOS',deskHi:'Bienvenue, {v}',deskNote:'Ceci est un bureau provisoire.',replay:'Recommencer',darkMode:'Mode sombre',region:'Configuration d’ArcOS'},
+
+es:{welcome:'Te damos la bienvenida a ArcOS',welcomeLead:'Unas pocas opciones y tu ordenador estará listo.',getStarted:'Empezar',back:'Atrás',cont:'Continuar',skip:'Continuar sin Internet',
+langTitle:'Idioma y región',langLead:'Define el idioma del sistema y los formatos de fecha y número.',langSearch:'Buscar idiomas o regiones',langSearchLabel:'Buscar idiomas',langList:'Idioma y región',langEmpty:'Sin resultados. Prueba con un país o el nombre en inglés.',
+kbTitle:'Distribución del teclado',kbLead:'Elige una distribución y pruébala abajo.',kbTest:'Escribe aquí para probar el teclado',kbTestLabel:'Prueba del teclado',kbGroup:'Distribución del teclado',kUS:'EE. UU.',kUK:'Reino Unido',kDE:'Alemán',kFR:'Francés',kBG:'Búlgaro',kPh:'Fonética',kBDS:'BDS',
+wifiTitle:'Conexión Wi-Fi',wifiLead:'Se usa para actualizaciones y la hora. También puedes hacerlo luego.',scanAgain:'Buscar de nuevo',scanning:'Buscando redes…',connectedTo:'Conectado a {v}',found:'Redes encontradas: {n}',connected:'Conectado',connecting:'Conectando…',join:'Conectar',password:'Contraseña',netPwErr:'Escribe la contraseña de la red (mínimo 8 caracteres).',signal:'Señal {n} de 4',
+privTitle:'Tus datos se quedan aquí',privLead:'ArcOS funciona sin conexión. Tus archivos y ajustes se guardan en este ordenador y no se comparte nada si no lo activas.',privNote:'No necesitas cuenta de ArcOS. Puedes cambiarlo luego en Ajustes.',crash:'Enviar informes de fallos',crashD:'Datos técnicos del fallo. Sin archivos ni contenido personal.',usage:'Compartir estadísticas de uso',usageD:'Recuento anónimo de las funciones usadas.',loc:'Servicios de ubicación',locD:'Las apps que apruebes sabrán dónde estás.',upd:'Buscar actualizaciones automáticamente',updD:'Consulta los servidores de paquetes una vez al día.',
+reqPw:'Pedir contraseña al iniciar sesión',reqPwD:'Recomendado si otras personas pueden usar este equipo.',accTitle:'Crea tu cuenta',accLead:'Es la cuenta de administrador de este ordenador.',fullName:'Nombre completo',username:'Nombre de usuario',confirmL:'Confirmar contraseña',showPw:'Mostrar contraseñas',
+hUser:'Minúsculas, sin espacios.',hHome:'Carpeta personal: {v}',pw0:'Mínimo 8 caracteres.',pw1:'Débil. Hazla más larga.',pw2:'Aceptable. Añade caracteres o símbolos.',pw3:'Buena contraseña.',pw4:'Contraseña segura.',match:'Las contraseñas coinciden',eName:'Escribe tu nombre.',eUser:'Elige un nombre de usuario.',eStart:'Empieza con minúscula o _.',eChars:'Usa solo a–z, 0–9, - y _.',eReserved:'Ese nombre lo usa el sistema.',ePass:'Usa al menos 8 caracteres.',eConfirm:'Vuelve a escribir la contraseña.',eMismatch:'Las contraseñas no coinciden.',
+applying:'Configurando tu ordenador',progress:'Progreso',tLocale:'Ajustando el idioma…',tKeyboard:'Configurando el teclado…',tNetwork:'Guardando la red…',tPrivacy:'Aplicando la privacidad…',tUser:'Creando la cuenta…',tDesktop:'Preparando el escritorio…',applyErr:'No se pudo completar este paso. Inténtalo de nuevo.',retry:'Reintentar',
+allSet:'Todo listo, {v}',readyLead:'Así está configurado tu ordenador.',sLang:'Idioma',sKeyboard:'Teclado',sNetwork:'Red',sSharing:'Compartir',sAccount:'Cuenta',sLogin:'Al iniciar',offline:'Sin conexión',allOff:'Todo desactivado',optsOn:'Opciones activadas: {n}',pwReq:'Pide contraseña',autoLogin:'Inicio automático',start:'Empezar a usar ArcOS',deskHi:'Hola, {v}',deskNote:'Este es un escritorio provisional.',replay:'Repetir configuración',darkMode:'Modo oscuro',region:'Configuración de ArcOS'},
+
+it:{welcome:'Benvenuto in ArcOS',welcomeLead:'Poche scelte rapide e il computer è pronto.',getStarted:'Inizia',back:'Indietro',cont:'Continua',skip:'Continua senza Internet',
+langTitle:'Lingua e regione',langLead:'Imposta la lingua di sistema e i formati di data e numeri.',langSearch:'Cerca lingue o regioni',langSearchLabel:'Cerca lingue',langList:'Lingua e regione',langEmpty:'Nessun risultato. Prova un paese o il nome inglese.',
+kbTitle:'Layout di tastiera',kbLead:'Scegli un layout e provalo qui sotto.',kbTest:'Scrivi qui per provare la tastiera',kbTestLabel:'Prova tastiera',kbGroup:'Layout di tastiera',kUS:'USA',kUK:'Regno Unito',kDE:'Tedesco',kFR:'Francese',kBG:'Bulgaro',kPh:'Fonetico',kBDS:'BDS',
+wifiTitle:'Connettiti al Wi-Fi',wifiLead:'Serve per aggiornamenti e orario. Puoi farlo anche dopo.',scanAgain:'Cerca di nuovo',scanning:'Ricerca reti…',connectedTo:'Connesso a {v}',found:'Reti trovate: {n}',connected:'Connesso',connecting:'Connessione…',join:'Connetti',password:'Password',netPwErr:'Inserisci la password della rete (almeno 8 caratteri).',signal:'Segnale {n} di 4',
+privTitle:'I tuoi dati restano qui',privLead:'ArcOS funziona anche offline. File e impostazioni restano su questo computer e nulla viene condiviso se non lo attivi.',privNote:'Non serve un account ArcOS. Puoi cambiare tutto in Impostazioni.',crash:'Invia rapporti sugli arresti',crashD:'Dettagli tecnici. Nessun file o contenuto personale.',usage:'Condividi statistiche d’uso',usageD:'Conteggi anonimi delle funzioni usate.',loc:'Servizi di localizzazione',locD:'Le app approvate possono sapere dove sei.',upd:'Cerca aggiornamenti automaticamente',updD:'Contatta i mirror dei pacchetti una volta al giorno.',
+reqPw:'Richiedi la password all’accesso',reqPwD:'Consigliato se altri possono usare questo computer.',accTitle:'Crea il tuo account',accLead:'È l’account amministratore di questo computer.',fullName:'Nome completo',username:'Nome utente',confirmL:'Conferma password',showPw:'Mostra password',
+hUser:'Minuscole, senza spazi.',hHome:'Cartella home: {v}',pw0:'Almeno 8 caratteri.',pw1:'Debole. Allungala.',pw2:'Discreta. Aggiungi caratteri o simboli.',pw3:'Buona password.',pw4:'Password sicura.',match:'Le password coincidono',eName:'Inserisci il tuo nome.',eUser:'Scegli un nome utente.',eStart:'Inizia con una minuscola o _.',eChars:'Usa solo a–z, 0–9, - e _.',eReserved:'Nome già usato dal sistema.',ePass:'Usa almeno 8 caratteri.',eConfirm:'Reinserisci la password.',eMismatch:'Le password non coincidono.',
+applying:'Configurazione del computer',progress:'Avanzamento',tLocale:'Impostazione della lingua…',tKeyboard:'Configurazione tastiera…',tNetwork:'Salvataggio della rete…',tPrivacy:'Applicazione della privacy…',tUser:'Creazione dell’account…',tDesktop:'Preparazione del desktop…',applyErr:'Passaggio non completato. Riprova.',retry:'Riprova',
+allSet:'Tutto pronto, {v}',readyLead:'Ecco come è configurato il computer.',sLang:'Lingua',sKeyboard:'Tastiera',sNetwork:'Rete',sSharing:'Condivisione',sAccount:'Account',sLogin:'All’accesso',offline:'Offline',allOff:'Tutto disattivato',optsOn:'Opzioni attive: {n}',pwReq:'Password richiesta',autoLogin:'Accesso automatico',start:'Inizia a usare ArcOS',deskHi:'Benvenuto, {v}',deskNote:'Questo è un desktop provvisorio.',replay:'Ripeti configurazione',darkMode:'Modalità scura',region:'Configurazione di ArcOS'},
+
+pt:{welcome:'Bem-vindo ao ArcOS',welcomeLead:'Algumas escolhas rápidas e o computador fica pronto.',getStarted:'Começar',back:'Anterior',cont:'Continuar',skip:'Continuar sem Internet',
+langTitle:'Idioma e região',langLead:'Define o idioma do sistema e os formatos de data e número.',langSearch:'Procurar idiomas ou regiões',langSearchLabel:'Procurar idiomas',langList:'Idioma e região',langEmpty:'Sem resultados. Experimente um país ou o nome em inglês.',
+kbTitle:'Disposição do teclado',kbLead:'Escolha uma disposição e experimente abaixo.',kbTest:'Escreva aqui para testar o teclado',kbTestLabel:'Teste do teclado',kbGroup:'Disposição do teclado',kUS:'EUA',kUK:'Reino Unido',kDE:'Alemão',kFR:'Francês',kBG:'Búlgaro',kPh:'Fonética',kBDS:'BDS',
+wifiTitle:'Ligar ao Wi-Fi',wifiLead:'Usado para atualizações e para acertar a hora. Pode fazê-lo mais tarde.',scanAgain:'Procurar de novo',scanning:'A procurar redes…',connectedTo:'Ligado a {v}',found:'Redes encontradas: {n}',connected:'Ligado',connecting:'A ligar…',join:'Ligar',password:'Palavra-passe',netPwErr:'Introduza a palavra-passe da rede (mínimo 8 caracteres).',signal:'Sinal {n} de 4',
+privTitle:'Os seus dados ficam aqui',privLead:'O ArcOS funciona offline. Os ficheiros e as definições ficam neste computador e nada é partilhado sem o ativar.',privNote:'Não é necessária uma conta ArcOS. Pode alterar isto nas Definições.',crash:'Enviar relatórios de falhas',crashD:'Detalhes técnicos da falha. Sem ficheiros nem conteúdo pessoal.',usage:'Partilhar estatísticas de utilização',usageD:'Contagens anónimas das funcionalidades usadas.',loc:'Serviços de localização',locD:'As apps aprovadas podem saber onde está.',upd:'Procurar atualizações automaticamente',updD:'Contacta os servidores de pacotes uma vez por dia.',
+reqPw:'Pedir palavra-passe ao iniciar sessão',reqPwD:'Recomendado se outras pessoas usam este computador.',accTitle:'Crie a sua conta',accLead:'É a conta de administrador deste computador.',fullName:'Nome completo',username:'Nome de utilizador',confirmL:'Confirmar palavra-passe',showPw:'Mostrar palavras-passe',
+hUser:'Minúsculas, sem espaços.',hHome:'Pasta pessoal: {v}',pw0:'Mínimo 8 caracteres.',pw1:'Fraca. Torne-a mais longa.',pw2:'Razoável. Junte caracteres ou símbolos.',pw3:'Boa palavra-passe.',pw4:'Palavra-passe forte.',match:'As palavras-passe coincidem',eName:'Introduza o seu nome.',eUser:'Escolha um nome de utilizador.',eStart:'Comece com minúscula ou _.',eChars:'Use apenas a–z, 0–9, - e _.',eReserved:'Esse nome é usado pelo sistema.',ePass:'Use pelo menos 8 caracteres.',eConfirm:'Volte a escrever a palavra-passe.',eMismatch:'As palavras-passe não coincidem.',
+applying:'A configurar o computador',progress:'Progresso',tLocale:'A definir o idioma…',tKeyboard:'A configurar o teclado…',tNetwork:'A guardar a rede…',tPrivacy:'A aplicar a privacidade…',tUser:'A criar a conta…',tDesktop:'A preparar o ambiente de trabalho…',applyErr:'Não foi possível concluir este passo. Tente novamente.',retry:'Tentar novamente',
+allSet:'Tudo pronto, {v}',readyLead:'Eis como o computador está configurado.',sLang:'Idioma',sKeyboard:'Teclado',sNetwork:'Rede',sSharing:'Partilha',sAccount:'Conta',sLogin:'Ao iniciar',offline:'Offline',allOff:'Tudo desativado',optsOn:'Opções ativas: {n}',pwReq:'Pede palavra-passe',autoLogin:'Início automático',start:'Começar a usar o ArcOS',deskHi:'Bem-vindo, {v}',deskNote:'Este é um ambiente de trabalho provisório.',replay:'Repetir configuração',darkMode:'Modo escuro',region:'Configuração do ArcOS'},
+
+nl:{welcome:'Welkom bij ArcOS',welcomeLead:'Een paar snelle keuzes en je computer is klaar.',getStarted:'Aan de slag',back:'Terug',cont:'Ga door',skip:'Doorgaan zonder internet',
+langTitle:'Taal en regio',langLead:'Bepaalt de systeemtaal en de notatie van datums en getallen.',langSearch:'Zoek talen of regio’s',langSearchLabel:'Talen zoeken',langList:'Taal en regio',langEmpty:'Geen resultaten. Probeer een land of de Engelse naam.',
+kbTitle:'Toetsenbordindeling',kbLead:'Kies een indeling en probeer die hieronder.',kbTest:'Typ hier om je toetsenbord te testen',kbTestLabel:'Toetsenbordtest',kbGroup:'Toetsenbordindeling',kUS:'VS',kUK:'Verenigd Koninkrijk',kDE:'Duits',kFR:'Frans',kBG:'Bulgaars',kPh:'Fonetisch',kBDS:'BDS',
+wifiTitle:'Verbind met wifi',wifiLead:'Nodig voor updates en de tijd. Kan ook later.',scanAgain:'Opnieuw zoeken',scanning:'Netwerken zoeken…',connectedTo:'Verbonden met {v}',found:'Gevonden netwerken: {n}',connected:'Verbonden',connecting:'Verbinden…',join:'Verbind',password:'Wachtwoord',netPwErr:'Voer het netwerkwachtwoord in (minstens 8 tekens).',signal:'Signaal {n} van 4',
+privTitle:'Je gegevens blijven hier',privLead:'ArcOS werkt volledig offline. Bestanden en instellingen blijven op deze computer en er wordt niets gedeeld tenzij je dat aanzet.',privNote:'Geen ArcOS-account nodig. Je kunt dit later wijzigen in Instellingen.',crash:'Crashrapporten versturen',crashD:'Technische gegevens. Geen bestanden of persoonlijke inhoud.',usage:'Gebruiksstatistieken delen',usageD:'Anonieme tellingen van gebruikte functies.',loc:'Locatievoorzieningen',locD:'Goedgekeurde apps kunnen zien waar je bent.',upd:'Automatisch op updates controleren',updD:'Raadpleegt eenmaal per dag de pakketservers.',
+reqPw:'Wachtwoord vragen bij inloggen',reqPwD:'Aanbevolen als anderen bij deze computer kunnen.',accTitle:'Maak je account',accLead:'Dit is het beheerdersaccount van deze computer.',fullName:'Volledige naam',username:'Gebruikersnaam',confirmL:'Bevestig wachtwoord',showPw:'Wachtwoorden tonen',
+hUser:'Kleine letters, geen spaties.',hHome:'Thuismap: {v}',pw0:'Minstens 8 tekens.',pw1:'Zwak. Maak het langer.',pw2:'Redelijk. Voeg tekens of symbolen toe.',pw3:'Goed wachtwoord.',pw4:'Sterk wachtwoord.',match:'Wachtwoorden komen overeen',eName:'Voer je naam in.',eUser:'Kies een gebruikersnaam.',eStart:'Begin met een kleine letter of _.',eChars:'Alleen a–z, 0–9, - en _.',eReserved:'Die naam gebruikt het systeem al.',ePass:'Gebruik minstens 8 tekens.',eConfirm:'Typ het wachtwoord nogmaals.',eMismatch:'De wachtwoorden komen niet overeen.',
+applying:'Je computer wordt ingesteld',progress:'Voortgang',tLocale:'Taal instellen…',tKeyboard:'Toetsenbord configureren…',tNetwork:'Netwerk bewaren…',tPrivacy:'Privacykeuzes toepassen…',tUser:'Account aanmaken…',tDesktop:'Bureaublad voorbereiden…',applyErr:'Deze stap is niet gelukt. Probeer opnieuw.',retry:'Opnieuw proberen',
+allSet:'Klaar, {v}',readyLead:'Zo is je computer ingesteld.',sLang:'Taal',sKeyboard:'Toetsenbord',sNetwork:'Netwerk',sSharing:'Delen',sAccount:'Account',sLogin:'Bij inloggen',offline:'Offline',allOff:'Alles uit',optsOn:'Opties aan: {n}',pwReq:'Wachtwoord vereist',autoLogin:'Automatisch inloggen',start:'ArcOS gebruiken',deskHi:'Welkom, {v}',deskNote:'Dit is een tijdelijk bureaublad.',replay:'Opnieuw instellen',darkMode:'Donkere modus',region:'ArcOS-installatie'},
+
+pl:{welcome:'Witaj w ArcOS',welcomeLead:'Kilka szybkich wyborów i komputer będzie gotowy.',getStarted:'Rozpocznij',back:'Wstecz',cont:'Dalej',skip:'Kontynuuj bez Internetu',
+langTitle:'Język i region',langLead:'Ustawia język systemu oraz formaty dat i liczb.',langSearch:'Szukaj języków lub regionów',langSearchLabel:'Szukaj języków',langList:'Język i region',langEmpty:'Brak wyników. Spróbuj kraju lub nazwy angielskiej.',
+kbTitle:'Układ klawiatury',kbLead:'Wybierz układ i wypróbuj go poniżej.',kbTest:'Pisz tutaj, aby sprawdzić klawiaturę',kbTestLabel:'Test klawiatury',kbGroup:'Układ klawiatury',kUS:'USA',kUK:'Wielka Brytania',kDE:'Niemiecka',kFR:'Francuska',kBG:'Bułgarska',kPh:'Fonetyczna',kBDS:'BDS',
+wifiTitle:'Połącz z Wi-Fi',wifiLead:'Potrzebne do aktualizacji i czasu. Można to zrobić później.',scanAgain:'Szukaj ponownie',scanning:'Szukanie sieci…',connectedTo:'Połączono z {v}',found:'Znalezione sieci: {n}',connected:'Połączono',connecting:'Łączenie…',join:'Połącz',password:'Hasło',netPwErr:'Wpisz hasło sieci (co najmniej 8 znaków).',signal:'Sygnał {n} z 4',
+privTitle:'Twoje dane zostają tutaj',privLead:'ArcOS działa w pełni offline. Pliki i ustawienia zostają na tym komputerze i nic nie jest udostępniane bez Twojej zgody.',privNote:'Konto ArcOS nie jest potrzebne. Możesz to zmienić w Ustawieniach.',crash:'Wysyłaj raporty o awariach',crashD:'Dane techniczne. Bez plików i treści osobistych.',usage:'Udostępniaj statystyki użycia',usageD:'Anonimowe liczniki używanych funkcji.',loc:'Usługi lokalizacji',locD:'Zatwierdzone aplikacje mogą ustalić Twoje położenie.',upd:'Sprawdzaj aktualizacje automatycznie',updD:'Raz dziennie łączy się z serwerami pakietów.',
+reqPw:'Wymagaj hasła przy logowaniu',reqPwD:'Zalecane, jeśli inni mają dostęp do komputera.',accTitle:'Utwórz konto',accLead:'To konto administratora tego komputera.',fullName:'Imię i nazwisko',username:'Nazwa użytkownika',confirmL:'Potwierdź hasło',showPw:'Pokaż hasła',
+hUser:'Małe litery, bez spacji.',hHome:'Katalog domowy: {v}',pw0:'Co najmniej 8 znaków.',pw1:'Słabe. Wydłuż je.',pw2:'Średnie. Dodaj znaki lub symbole.',pw3:'Dobre hasło.',pw4:'Silne hasło.',match:'Hasła są zgodne',eName:'Wpisz swoje imię.',eUser:'Wybierz nazwę użytkownika.',eStart:'Zacznij od małej litery lub _.',eChars:'Tylko a–z, 0–9, - i _.',eReserved:'Ta nazwa jest używana przez system.',ePass:'Użyj co najmniej 8 znaków.',eConfirm:'Wpisz hasło ponownie.',eMismatch:'Hasła nie są zgodne.',
+applying:'Konfigurowanie komputera',progress:'Postęp',tLocale:'Ustawianie języka…',tKeyboard:'Konfigurowanie klawiatury…',tNetwork:'Zapisywanie sieci…',tPrivacy:'Stosowanie prywatności…',tUser:'Tworzenie konta…',tDesktop:'Przygotowywanie pulpitu…',applyErr:'Nie udało się ukończyć kroku. Spróbuj ponownie.',retry:'Spróbuj ponownie',
+allSet:'Wszystko gotowe, {v}',readyLead:'Tak skonfigurowano Twój komputer.',sLang:'Język',sKeyboard:'Klawiatura',sNetwork:'Sieć',sSharing:'Udostępnianie',sAccount:'Konto',sLogin:'Logowanie',offline:'Offline',allOff:'Wszystko wyłączone',optsOn:'Włączone opcje: {n}',pwReq:'Wymaga hasła',autoLogin:'Automatyczne',start:'Zacznij używać ArcOS',deskHi:'Witaj, {v}',deskNote:'To tymczasowy pulpit.',replay:'Powtórz konfigurację',darkMode:'Tryb ciemny',region:'Konfiguracja ArcOS'},
+
+el:{welcome:'Καλώς ήρθατε στο ArcOS',welcomeLead:'Μερικές γρήγορες επιλογές και ο υπολογιστής είναι έτοιμος.',getStarted:'Έναρξη',back:'Πίσω',cont:'Συνέχεια',skip:'Συνέχεια χωρίς Internet',
+langTitle:'Γλώσσα και περιοχή',langLead:'Ορίζει τη γλώσσα του συστήματος και τις μορφές ημερομηνίας και αριθμών.',langSearch:'Αναζήτηση γλώσσας ή περιοχής',langSearchLabel:'Αναζήτηση γλώσσας',langList:'Γλώσσα και περιοχή',langEmpty:'Κανένα αποτέλεσμα. Δοκιμάστε χώρα ή αγγλικό όνομα.',
+kbTitle:'Διάταξη πληκτρολογίου',kbLead:'Επιλέξτε διάταξη και δοκιμάστε την παρακάτω.',kbTest:'Πληκτρολογήστε εδώ για δοκιμή',kbTestLabel:'Δοκιμή πληκτρολογίου',kbGroup:'Διάταξη πληκτρολογίου',kUS:'ΗΠΑ',kUK:'Ην. Βασίλειο',kDE:'Γερμανική',kFR:'Γαλλική',kBG:'Βουλγαρική',kPh:'Φωνητική',kBDS:'BDS',
+wifiTitle:'Σύνδεση σε Wi-Fi',wifiLead:'Για ενημερώσεις και ρύθμιση ώρας. Γίνεται και αργότερα.',scanAgain:'Νέα σάρωση',scanning:'Αναζήτηση δικτύων…',connectedTo:'Συνδέθηκε στο {v}',found:'Δίκτυα που βρέθηκαν: {n}',connected:'Συνδεδεμένο',connecting:'Σύνδεση…',join:'Σύνδεση',password:'Κωδικός',netPwErr:'Εισαγάγετε τον κωδικό δικτύου (τουλάχιστον 8 χαρακτήρες).',signal:'Σήμα {n} από 4',
+privTitle:'Τα δεδομένα σας μένουν εδώ',privLead:'Το ArcOS λειτουργεί πλήρως εκτός σύνδεσης. Αρχεία και ρυθμίσεις μένουν στον υπολογιστή και τίποτα δεν κοινοποιείται αν δεν το ενεργοποιήσετε.',privNote:'Δεν χρειάζεται λογαριασμός ArcOS. Αλλάζουν αργότερα στις Ρυθμίσεις.',crash:'Αποστολή αναφορών σφαλμάτων',crashD:'Τεχνικά στοιχεία. Χωρίς αρχεία ή προσωπικό περιεχόμενο.',usage:'Κοινοποίηση στατιστικών χρήσης',usageD:'Ανώνυμη καταμέτρηση λειτουργιών.',loc:'Υπηρεσίες τοποθεσίας',locD:'Οι εγκεκριμένες εφαρμογές βλέπουν πού είστε.',upd:'Αυτόματος έλεγχος ενημερώσεων',updD:'Επικοινωνεί με τους διακομιστές πακέτων μία φορά τη μέρα.',
+reqPw:'Κωδικός κατά τη σύνδεση',reqPwD:'Συνιστάται αν άλλοι έχουν πρόσβαση στον υπολογιστή.',accTitle:'Δημιουργία λογαριασμού',accLead:'Ο λογαριασμός διαχειριστή του υπολογιστή.',fullName:'Ονοματεπώνυμο',username:'Όνομα χρήστη',confirmL:'Επιβεβαίωση κωδικού',showPw:'Εμφάνιση κωδικών',
+hUser:'Πεζά λατινικά, χωρίς κενά.',hHome:'Προσωπικός φάκελος: {v}',pw0:'Τουλάχιστον 8 χαρακτήρες.',pw1:'Αδύναμος. Μεγαλώστε τον.',pw2:'Μέτριος. Προσθέστε χαρακτήρες ή σύμβολα.',pw3:'Καλός κωδικός.',pw4:'Ισχυρός κωδικός.',match:'Οι κωδικοί ταιριάζουν',eName:'Εισαγάγετε το όνομά σας.',eUser:'Επιλέξτε όνομα χρήστη.',eStart:'Ξεκινήστε με πεζό λατινικό ή _.',eChars:'Μόνο a–z, 0–9, - και _.',eReserved:'Το όνομα χρησιμοποιείται από το σύστημα.',ePass:'Τουλάχιστον 8 χαρακτήρες.',eConfirm:'Πληκτρολογήστε ξανά τον κωδικό.',eMismatch:'Οι κωδικοί δεν ταιριάζουν.',
+applying:'Ρύθμιση του υπολογιστή',progress:'Πρόοδος',tLocale:'Ρύθμιση γλώσσας…',tKeyboard:'Διαμόρφωση πληκτρολογίου…',tNetwork:'Αποθήκευση δικτύου…',tPrivacy:'Εφαρμογή απορρήτου…',tUser:'Δημιουργία λογαριασμού…',tDesktop:'Προετοιμασία επιφάνειας εργασίας…',applyErr:'Το βήμα δεν ολοκληρώθηκε. Δοκιμάστε ξανά.',retry:'Δοκιμή ξανά',
+allSet:'Όλα έτοιμα, {v}',readyLead:'Έτσι ρυθμίστηκε ο υπολογιστής σας.',sLang:'Γλώσσα',sKeyboard:'Πληκτρολόγιο',sNetwork:'Δίκτυο',sSharing:'Κοινοποίηση',sAccount:'Λογαριασμός',sLogin:'Στη σύνδεση',offline:'Εκτός σύνδεσης',allOff:'Όλα ανενεργά',optsOn:'Ενεργές επιλογές: {n}',pwReq:'Απαιτείται κωδικός',autoLogin:'Αυτόματη σύνδεση',start:'Ξεκινήστε με το ArcOS',deskHi:'Καλώς ήρθατε, {v}',deskNote:'Προσωρινή επιφάνεια εργασίας.',replay:'Ρύθμιση ξανά',darkMode:'Σκοτεινή λειτουργία',region:'Ρύθμιση ArcOS'},
+
+uk:{welcome:'Вітаємо в ArcOS',welcomeLead:'Кілька швидких кроків, і комп’ютер готовий.',getStarted:'Почати',back:'Назад',cont:'Далі',skip:'Продовжити без Інтернету',
+langTitle:'Мова та регіон',langLead:'Визначає мову системи та формати дат і чисел.',langSearch:'Пошук мови або регіону',langSearchLabel:'Пошук мови',langList:'Мова та регіон',langEmpty:'Нічого не знайдено. Спробуйте країну або англійську назву.',
+kbTitle:'Розкладка клавіатури',kbLead:'Виберіть розкладку та спробуйте її нижче.',kbTest:'Введіть текст, щоб перевірити клавіатуру',kbTestLabel:'Перевірка клавіатури',kbGroup:'Розкладка клавіатури',kUS:'США',kUK:'Велика Британія',kDE:'Німецька',kFR:'Французька',kBG:'Болгарська',kPh:'Фонетична',kBDS:'БДС',
+wifiTitle:'Підключення до Wi-Fi',wifiLead:'Для оновлень і часу. Можна зробити це пізніше.',scanAgain:'Шукати ще раз',scanning:'Пошук мереж…',connectedTo:'Підключено до {v}',found:'Знайдено мереж: {n}',connected:'Підключено',connecting:'Підключення…',join:'Підключити',password:'Пароль',netPwErr:'Введіть пароль мережі (щонайменше 8 символів).',signal:'Сигнал {n} з 4',
+privTitle:'Ваші дані залишаються тут',privLead:'ArcOS повністю працює офлайн. Файли й налаштування зберігаються на цьому комп’ютері, і нічого не передається без вашого дозволу.',privNote:'Обліковий запис ArcOS не потрібен. Це можна змінити в Налаштуваннях.',crash:'Надсилати звіти про збої',crashD:'Технічні дані. Без файлів і особистого вмісту.',usage:'Ділитися статистикою використання',usageD:'Анонімний підрахунок використаних функцій.',loc:'Служби локації',locD:'Дозволені програми бачать, де ви.',upd:'Автоматично перевіряти оновлення',updD:'Раз на день звертається до дзеркал пакунків.',
+reqPw:'Вимагати пароль під час входу',reqPwD:'Радимо, якщо комп’ютером можуть користуватися інші.',accTitle:'Створіть обліковий запис',accLead:'Це обліковий запис адміністратора цього комп’ютера.',fullName:'Повне ім’я',username:'Ім’я користувача',confirmL:'Підтвердьте пароль',showPw:'Показати паролі',
+hUser:'Малі латинські літери, без пробілів.',hHome:'Домашня тека: {v}',pw0:'Щонайменше 8 символів.',pw1:'Слабкий. Зробіть довшим.',pw2:'Середній. Додайте символи.',pw3:'Добрий пароль.',pw4:'Надійний пароль.',match:'Паролі збігаються',eName:'Введіть своє ім’я.',eUser:'Виберіть ім’я користувача.',eStart:'Почніть з малої латинської літери або _.',eChars:'Лише a–z, 0–9, - та _.',eReserved:'Це ім’я використовує система.',ePass:'Щонайменше 8 символів.',eConfirm:'Введіть пароль ще раз.',eMismatch:'Паролі не збігаються.',
+applying:'Налаштування комп’ютера',progress:'Перебіг',tLocale:'Встановлення мови…',tKeyboard:'Налаштування клавіатури…',tNetwork:'Збереження мережі…',tPrivacy:'Застосування приватності…',tUser:'Створення облікового запису…',tDesktop:'Підготовка стільниці…',applyErr:'Крок не завершено. Спробуйте ще раз.',retry:'Спробувати ще раз',
+allSet:'Усе готово, {v}',readyLead:'Ось як налаштовано ваш комп’ютер.',sLang:'Мова',sKeyboard:'Клавіатура',sNetwork:'Мережа',sSharing:'Передавання',sAccount:'Запис',sLogin:'Під час входу',offline:'Офлайн',allOff:'Усе вимкнено',optsOn:'Увімкнено параметрів: {n}',pwReq:'Потрібен пароль',autoLogin:'Автоматичний вхід',start:'Почати роботу з ArcOS',deskHi:'Вітаємо, {v}',deskNote:'Це тимчасова стільниця.',replay:'Налаштувати знову',darkMode:'Темний режим',region:'Налаштування ArcOS'},
+
+tr:{welcome:'ArcOS’a Hoş Geldiniz',welcomeLead:'Birkaç kısa seçimle bilgisayarınız hazır.',getStarted:'Başla',back:'Geri',cont:'Sürdür',skip:'İnternetsiz sürdür',
+langTitle:'Dil ve Bölge',langLead:'Sistem dilini, tarih ve sayı biçimlerini belirler.',langSearch:'Dil veya bölge arayın',langSearchLabel:'Dil ara',langList:'Dil ve bölge',langEmpty:'Sonuç yok. Bir ülke veya İngilizce ad deneyin.',
+kbTitle:'Klavye Düzeni',kbLead:'Bir düzen seçip aşağıda deneyin.',kbTest:'Klavyeyi denemek için buraya yazın',kbTestLabel:'Klavye testi',kbGroup:'Klavye düzeni',kUS:'ABD',kUK:'Birleşik Krallık',kDE:'Almanca',kFR:'Fransızca',kBG:'Bulgarca',kPh:'Fonetik',kBDS:'BDS',
+wifiTitle:'Wi-Fi’ye Bağlanın',wifiLead:'Güncellemeler ve saat için kullanılır. Daha sonra da yapabilirsiniz.',scanAgain:'Yeniden Tara',scanning:'Ağlar aranıyor…',connectedTo:'{v} ağına bağlı',found:'Bulunan ağ: {n}',connected:'Bağlı',connecting:'Bağlanıyor…',join:'Bağlan',password:'Parola',netPwErr:'Ağ parolasını girin (en az 8 karakter).',signal:'Sinyal {n}/4',
+privTitle:'Verileriniz Burada Kalır',privLead:'ArcOS tamamen çevrimdışı çalışır. Dosyalar ve ayarlar bu bilgisayarda kalır; siz açmadıkça hiçbir şey paylaşılmaz.',privNote:'ArcOS hesabı gerekmez. Bunları sonra Ayarlar’dan değiştirebilirsiniz.',crash:'Çökme raporları gönder',crashD:'Teknik ayrıntılar. Dosya veya kişisel içerik yok.',usage:'Kullanım istatistiklerini paylaş',usageD:'Kullanılan özelliklerin anonim sayımı.',loc:'Konum servisleri',locD:'Onayladığınız uygulamalar konumunuzu görür.',upd:'Güncellemeleri otomatik denetle',updD:'Günde bir kez paket yansılarına bağlanır.',
+reqPw:'Girişte parola iste',reqPwD:'Başkaları bu bilgisayara erişebiliyorsa önerilir.',accTitle:'Hesabınızı Oluşturun',accLead:'Bu bilgisayarın yönetici hesabıdır.',fullName:'Ad soyad',username:'Kullanıcı adı',confirmL:'Parolayı doğrulayın',showPw:'Parolaları göster',
+hUser:'Küçük harf, boşluksuz.',hHome:'Ev klasörü: {v}',pw0:'En az 8 karakter.',pw1:'Zayıf. Uzatın.',pw2:'Orta. Karakter veya simge ekleyin.',pw3:'İyi parola.',pw4:'Güçlü parola.',match:'Parolalar eşleşiyor',eName:'Adınızı girin.',eUser:'Bir kullanıcı adı seçin.',eStart:'Küçük harf veya _ ile başlayın.',eChars:'Yalnızca a–z, 0–9, - ve _.',eReserved:'Bu adı sistem kullanıyor.',ePass:'En az 8 karakter kullanın.',eConfirm:'Parolayı yeniden yazın.',eMismatch:'Parolalar eşleşmiyor.',
+applying:'Bilgisayarınız Kuruluyor',progress:'İlerleme',tLocale:'Dil ayarlanıyor…',tKeyboard:'Klavye yapılandırılıyor…',tNetwork:'Ağ kaydediliyor…',tPrivacy:'Gizlilik seçimleri uygulanıyor…',tUser:'Kullanıcı hesabı oluşturuluyor…',tDesktop:'Masaüstü hazırlanıyor…',applyErr:'Bu adım tamamlanamadı. Yeniden deneyin.',retry:'Yeniden Dene',
+allSet:'Her şey hazır, {v}',readyLead:'Bilgisayarınız şöyle ayarlandı.',sLang:'Dil',sKeyboard:'Klavye',sNetwork:'Ağ',sSharing:'Paylaşım',sAccount:'Hesap',sLogin:'Girişte',offline:'Çevrimdışı',allOff:'Hepsi kapalı',optsOn:'Açık seçenek: {n}',pwReq:'Parola gerekli',autoLogin:'Otomatik giriş',start:'ArcOS’u Kullanmaya Başla',deskHi:'Hoş geldiniz, {v}',deskNote:'Bu geçici bir masaüstüdür.',replay:'Kurulumu Yinele',darkMode:'Koyu mod',region:'ArcOS kurulumu'},
+
+ja:{welcome:'ArcOSへようこそ',welcomeLead:'いくつか選ぶだけで、コンピュータの準備が整います。',getStarted:'はじめる',back:'戻る',cont:'続ける',skip:'インターネットなしで続ける',
+langTitle:'言語と地域',langLead:'システムの言語、日付と数値の形式を設定します。',langSearch:'言語や地域を検索',langSearchLabel:'言語を検索',langList:'言語と地域',langEmpty:'一致する言語がありません。国名か英語名をお試しください。',
+kbTitle:'キーボード配列',kbLead:'配列を選んで、下で試してください。',kbTest:'ここに入力してキーボードを確認',kbTestLabel:'キーボードの確認',kbGroup:'キーボード配列',kUS:'米国',kUK:'英国',kDE:'ドイツ語',kFR:'フランス語',kBG:'ブルガリア語',kPh:'フォネティック',kBDS:'BDS',
+wifiTitle:'Wi-Fiに接続',wifiLead:'アップデートと時刻合わせに使います。あとで設定することもできます。',scanAgain:'再スキャン',scanning:'ネットワークを検索中…',connectedTo:'{v}に接続済み',found:'見つかったネットワーク：{n}',connected:'接続済み',connecting:'接続中…',join:'接続',password:'パスワード',netPwErr:'ネットワークのパスワードを入力してください（8文字以上）。',signal:'電波 {n}/4',
+privTitle:'データはこの中に',privLead:'ArcOSは完全にオフラインで使えます。ファイルと設定はこのコンピュータに保存され、オンにしない限り何も共有されません。',privNote:'ArcOSアカウントは不要です。あとで「設定」から変更できます。',crash:'クラッシュレポートを送信',crashD:'技術情報のみ。ファイルや個人の内容は含みません。',usage:'使用状況を共有',usageD:'使われた機能の匿名の集計です。',loc:'位置情報サービス',locD:'許可したアプリが現在地を利用できます。',upd:'アップデートを自動確認',updD:'1日1回パッケージミラーに接続します。',
+reqPw:'ログイン時にパスワードを要求',reqPwD:'他の人もこのコンピュータに触れる場合におすすめです。',accTitle:'アカウントを作成',accLead:'このコンピュータの管理者アカウントです。',fullName:'氏名',username:'ユーザ名',confirmL:'パスワードの確認',showPw:'パスワードを表示',
+hUser:'半角小文字、スペースなし。',hHome:'ホームフォルダ：{v}',pw0:'8文字以上。',pw1:'弱い。もっと長くしてください。',pw2:'普通。長さか記号を追加してください。',pw3:'良いパスワードです。',pw4:'強いパスワードです。',match:'パスワードが一致しました',eName:'名前を入力してください。',eUser:'ユーザ名を決めてください。',eStart:'小文字か _ で始めてください。',eChars:'a–z、0–9、-、_ のみ使えます。',eReserved:'この名前はシステムで使われています。',ePass:'8文字以上にしてください。',eConfirm:'パスワードをもう一度入力してください。',eMismatch:'パスワードが一致しません。',
+applying:'コンピュータを設定中',progress:'進行状況',tLocale:'言語を設定中…',tKeyboard:'キーボードを構成中…',tNetwork:'ネットワークを保存中…',tPrivacy:'プライバシー設定を適用中…',tUser:'アカウントを作成中…',tDesktop:'デスクトップを準備中…',applyErr:'この手順を完了できませんでした。もう一度お試しください。',retry:'再試行',
+allSet:'{v}さん、準備完了です',readyLead:'コンピュータの設定内容です。',sLang:'言語',sKeyboard:'キーボード',sNetwork:'ネットワーク',sSharing:'共有',sAccount:'アカウント',sLogin:'ログイン時',offline:'オフライン',allOff:'すべてオフ',optsOn:'オンの項目：{n}',pwReq:'パスワード必須',autoLogin:'自動ログイン',start:'ArcOSを使い始める',deskHi:'ようこそ、{v}さん',deskNote:'これは仮のデスクトップです。',replay:'最初からやり直す',darkMode:'ダークモード',region:'ArcOSの設定'},
+
+ko:{welcome:'ArcOS에 오신 것을 환영합니다',welcomeLead:'몇 가지만 선택하면 컴퓨터가 준비됩니다.',getStarted:'시작하기',back:'뒤로',cont:'계속',skip:'인터넷 없이 계속',
+langTitle:'언어 및 지역',langLead:'시스템 언어와 날짜, 숫자 형식을 설정합니다.',langSearch:'언어 또는 지역 검색',langSearchLabel:'언어 검색',langList:'언어 및 지역',langEmpty:'일치하는 언어가 없습니다. 국가명이나 영어 이름으로 검색해 보세요.',
+kbTitle:'키보드 배열',kbLead:'배열을 고른 뒤 아래에서 입력해 보세요.',kbTest:'여기에 입력해 키보드를 확인하세요',kbTestLabel:'키보드 확인',kbGroup:'키보드 배열',kUS:'미국',kUK:'영국',kDE:'독일어',kFR:'프랑스어',kBG:'불가리아어',kPh:'음성식',kBDS:'BDS',
+wifiTitle:'Wi-Fi 연결',wifiLead:'업데이트와 시간 설정에 사용합니다. 나중에 해도 됩니다.',scanAgain:'다시 검색',scanning:'네트워크 검색 중…',connectedTo:'{v}에 연결됨',found:'찾은 네트워크: {n}',connected:'연결됨',connecting:'연결 중…',join:'연결',password:'암호',netPwErr:'네트워크 암호를 입력하세요(8자 이상).',signal:'신호 {n}/4',
+privTitle:'데이터는 이 안에',privLead:'ArcOS는 완전히 오프라인으로 작동합니다. 파일과 설정은 이 컴퓨터에 저장되며, 직접 켜지 않으면 아무것도 공유되지 않습니다.',privNote:'ArcOS 계정은 필요 없습니다. 나중에 설정에서 바꿀 수 있습니다.',crash:'오류 보고서 보내기',crashD:'기술 정보만 보냅니다. 파일이나 개인 콘텐츠는 없습니다.',usage:'사용 통계 공유',usageD:'사용한 기능의 익명 집계입니다.',loc:'위치 서비스',locD:'허용한 앱이 현재 위치를 확인합니다.',upd:'업데이트 자동 확인',updD:'하루에 한 번 패키지 미러에 접속합니다.',
+reqPw:'로그인할 때 암호 요구',reqPwD:'다른 사람도 이 컴퓨터를 쓸 수 있다면 권장합니다.',accTitle:'계정 만들기',accLead:'이 컴퓨터의 관리자 계정입니다.',fullName:'전체 이름',username:'사용자 이름',confirmL:'암호 확인',showPw:'암호 표시',
+hUser:'영문 소문자, 공백 없이.',hHome:'홈 폴더: {v}',pw0:'8자 이상.',pw1:'약함. 더 길게 만드세요.',pw2:'보통. 글자나 기호를 더하세요.',pw3:'좋은 암호입니다.',pw4:'강력한 암호입니다.',match:'암호가 일치합니다',eName:'이름을 입력하세요.',eUser:'사용자 이름을 정하세요.',eStart:'소문자 또는 _ 로 시작하세요.',eChars:'a–z, 0–9, -, _ 만 사용하세요.',eReserved:'시스템에서 사용하는 이름입니다.',ePass:'8자 이상 사용하세요.',eConfirm:'암호를 다시 입력하세요.',eMismatch:'암호가 일치하지 않습니다.',
+applying:'컴퓨터를 설정하는 중',progress:'진행률',tLocale:'언어 설정 중…',tKeyboard:'키보드 구성 중…',tNetwork:'네트워크 저장 중…',tPrivacy:'개인정보 설정 적용 중…',tUser:'사용자 계정 생성 중…',tDesktop:'데스크탑 준비 중…',applyErr:'이 단계를 완료하지 못했습니다. 다시 시도하세요.',retry:'다시 시도',
+allSet:'{v}님, 준비가 끝났습니다',readyLead:'컴퓨터가 이렇게 설정되었습니다.',sLang:'언어',sKeyboard:'키보드',sNetwork:'네트워크',sSharing:'공유',sAccount:'계정',sLogin:'로그인',offline:'오프라인',allOff:'모두 끔',optsOn:'켠 항목: {n}',pwReq:'암호 필요',autoLogin:'자동 로그인',start:'ArcOS 사용 시작',deskHi:'환영합니다, {v}님',deskNote:'임시 데스크탑입니다.',replay:'설정 다시 하기',darkMode:'다크 모드',region:'ArcOS 설정'},
+
+zh:{welcome:'欢迎使用 ArcOS',welcomeLead:'只需几项简单选择，电脑即可就绪。',getStarted:'开始使用',back:'返回',cont:'继续',skip:'不联网，继续',
+langTitle:'语言与地区',langLead:'设置系统语言以及日期和数字格式。',langSearch:'搜索语言或地区',langSearchLabel:'搜索语言',langList:'语言与地区',langEmpty:'没有匹配的语言。请尝试国家名称或英文名称。',
+kbTitle:'键盘布局',kbLead:'选择一种布局，并在下方试用。',kbTest:'在此输入以测试键盘',kbTestLabel:'键盘测试',kbGroup:'键盘布局',kUS:'美国',kUK:'英国',kDE:'德语',kFR:'法语',kBG:'保加利亚语',kPh:'拼音对应',kBDS:'BDS',
+wifiTitle:'连接 Wi-Fi',wifiLead:'用于更新和校准时间。也可以稍后设置。',scanAgain:'重新扫描',scanning:'正在查找网络…',connectedTo:'已连接到 {v}',found:'找到的网络：{n}',connected:'已连接',connecting:'正在连接…',join:'加入',password:'密码',netPwErr:'请输入网络密码（至少 8 个字符）。',signal:'信号 {n}/4',
+privTitle:'数据留在本机',privLead:'ArcOS 可完全离线使用。文件和设置保存在这台电脑上，除非您开启，否则不会共享任何内容。',privNote:'无需 ArcOS 账户。以后可在“设置”中更改。',crash:'发送崩溃报告',crashD:'仅含技术信息，不含文件或个人内容。',usage:'共享使用统计',usageD:'匿名统计所使用的功能。',loc:'定位服务',locD:'允许经您批准的应用获取位置。',upd:'自动检查更新',updD:'每天连接一次软件包镜像。',
+reqPw:'登录时要求输入密码',reqPwD:'如果他人能接触这台电脑，建议开启。',accTitle:'创建您的账户',accLead:'这是本机的管理员账户。',fullName:'全名',username:'用户名',confirmL:'确认密码',showPw:'显示密码',
+hUser:'小写字母，不含空格。',hHome:'个人文件夹：{v}',pw0:'至少 8 个字符。',pw1:'弱。请加长。',pw2:'一般。可增加长度或符号。',pw3:'密码不错。',pw4:'强密码。',match:'密码一致',eName:'请输入您的姓名。',eUser:'请设置用户名。',eStart:'请以小写字母或 _ 开头。',eChars:'只能使用 a–z、0–9、- 和 _。',eReserved:'该名称已被系统使用。',ePass:'请至少使用 8 个字符。',eConfirm:'请再次输入密码。',eMismatch:'两次输入的密码不一致。',
+applying:'正在设置您的电脑',progress:'设置进度',tLocale:'正在设置语言…',tKeyboard:'正在配置键盘…',tNetwork:'正在保存网络…',tPrivacy:'正在应用隐私选项…',tUser:'正在创建用户账户…',tDesktop:'正在准备桌面…',applyErr:'此步骤未能完成，请重试。',retry:'重试',
+allSet:'{v}，一切就绪',readyLead:'您的电脑设置如下。',sLang:'语言',sKeyboard:'键盘',sNetwork:'网络',sSharing:'共享',sAccount:'账户',sLogin:'登录时',offline:'离线',allOff:'全部关闭',optsOn:'已开启选项：{n}',pwReq:'需要密码',autoLogin:'自动登录',start:'开始使用 ArcOS',deskHi:'欢迎，{v}',deskNote:'这是占位桌面。',replay:'重新设置',darkMode:'深色模式',region:'ArcOS 设置'}
+};
+/* Regional differences layered over the base language */
+const REGIONAL = {
+es_MX:{welcomeLead:'Unas pocas opciones y tu computadora estará lista.',privLead:'ArcOS funciona sin conexión. Tus archivos y ajustes se guardan en esta computadora y no se comparte nada si no lo activas.',reqPwD:'Recomendado si otras personas pueden usar esta computadora.',accLead:'Es la cuenta de administrador de esta computadora.',applying:'Configurando tu computadora',readyLead:'Así está configurada tu computadora.'},
+pt_BR:{welcome:'Boas-vindas ao ArcOS',welcomeLead:'Algumas escolhas rápidas e o computador fica pronto.',back:'Voltar',langSearch:'Buscar idiomas ou regiões',langSearchLabel:'Buscar idiomas',langEmpty:'Nenhum resultado. Tente um país ou o nome em inglês.',kbTitle:'Layout do teclado',kbLead:'Escolha um layout e teste abaixo.',kbTest:'Digite aqui para testar o teclado',kbGroup:'Layout do teclado',wifiTitle:'Conectar ao Wi-Fi',wifiLead:'Usado para atualizações e para ajustar a hora. Você pode fazer isso depois.',scanAgain:'Buscar de novo',scanning:'Procurando redes…',connectedTo:'Conectado a {v}',connected:'Conectado',connecting:'Conectando…',join:'Conectar',password:'Senha',netPwErr:'Digite a senha da rede (mínimo de 8 caracteres).',privTitle:'Seus dados ficam aqui',privLead:'O ArcOS funciona offline. Arquivos e ajustes ficam neste computador e nada é compartilhado sem você ativar.',privNote:'Não é preciso ter conta ArcOS. Você pode mudar isso nos Ajustes.',crashD:'Detalhes técnicos da falha. Sem arquivos nem conteúdo pessoal.',usage:'Compartilhar estatísticas de uso',usageD:'Contagens anônimas dos recursos usados.',locD:'Os apps aprovados podem saber onde você está.',updD:'Acessa os servidores de pacotes uma vez por dia.',reqPw:'Pedir senha ao iniciar sessão',accTitle:'Crie sua conta',username:'Nome de usuário',confirmL:'Confirmar senha',showPw:'Mostrar senhas',pw3:'Boa senha.',pw4:'Senha forte.',match:'As senhas coincidem',eName:'Digite seu nome.',eUser:'Escolha um nome de usuário.',eConfirm:'Digite a senha novamente.',eMismatch:'As senhas não coincidem.',applying:'Configurando o computador',tLocale:'Definindo o idioma…',tKeyboard:'Configurando o teclado…',tNetwork:'Salvando a rede…',tPrivacy:'Aplicando a privacidade…',tUser:'Criando a conta…',tDesktop:'Preparando a área de trabalho…',readyLead:'Veja como o computador está configurado.',sSharing:'Compartilhamento',pwReq:'Pede senha',deskNote:'Esta é uma área de trabalho provisória.'}
+};
+
+const t = (key, vars = {}) => {
+  const lang = state.locale.split('_')[0];
+  const text = REGIONAL[state.locale]?.[key] ?? I18N[lang]?.[key] ?? I18N.en[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+};
+
+/* Static text: selector → key. Dynamic text is produced by the render functions. */
+const STATIC_TEXT = {
+  '[data-step=welcome] h1':'welcome','[data-step=welcome] .lead':'welcomeLead','#begin':'getStarted',
+  '#back':'back','#next':'cont','#skip':'skip',
+  '[data-step=language] h1':'langTitle','[data-step=language] .lead':'langLead','[data-step=language] .sr':'langSearchLabel',
+  '[data-step=keyboard] h1':'kbTitle','[data-step=keyboard] .lead':'kbLead','.kbd-test .sr':'kbTestLabel',
+  '[data-step=network] h1':'wifiTitle','[data-step=network] .lead':'wifiLead','#rescan':'scanAgain',
+  '[data-step=privacy] h1':'privTitle','[data-step=privacy] .lead':'privLead','[data-step=privacy] .note':'privNote',
+  '[data-step=account] h1':'accTitle','[data-step=account] .lead':'accLead',
+  'label:has(#fullName) .t':'fullName','label:has(#username) .t':'username','label:has(#password) .t':'password','label:has(#confirm) .t':'confirmL',
+  '[data-step=applying] h1':'applying','#retry':'retry',
+  '[data-step=ready] .lead':'readyLead','#start':'start',
+  '#desktop .hi p':'deskNote','#replay':'replay'
+};
+const STATIC_ATTRS = [
+  ['#lang-search','placeholder','langSearch'],['#lang-list','aria-label','langList'],
+  ['#kbd-test','placeholder','kbTest'],['#layouts','aria-label','kbGroup'],
+  ['#reveal','aria-label','showPw'],['#theme','aria-label','darkMode'],
+  ['#ring','aria-label','progress'],['.card','aria-label','region']
+];
+
+/* ═══ 2. State — the single source of truth ══════════════ */
+const STEPS = ['welcome','language','keyboard','network','privacy','account','applying','ready'];
+const freshState = () => ({
+  step:'welcome',
+  locale:'en_US',
+  keyboard:'us',
+  network:{ssid:null, connected:false, skipped:false},
+  privacy:{crashReports:false, usageStats:false, location:false, updateCheck:false},
+  account:{fullName:'', username:'', usernameEdited:false, password:'', confirm:'', requirePassword:true}
+});
+let state = freshState();
+
+/* What the real installer needs. Secrets are passed separately, never logged. */
+const setupPayload = () => ({
+  locale: state.locale + '.UTF-8',
+  keyboard: {layout: currentLayout().xkb[0], variant: currentLayout().xkb[1]},
+  network: {...state.network},
+  privacy: {...state.privacy},
+  user: {fullName: state.account.fullName.trim(), username: state.account.username, requirePassword: state.account.requirePassword}
+});
+
+/* ═══ 3. System adapter — replace with real backend calls ═ */
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const system = {
+  scanNetworks: () => delay(1100).then(() => NETWORKS),
+  joinNetwork: (ssid, password) => delay(1300),
+  /* e.g. localectl set-locale, localectl set-x11-keymap, useradd -m -G wheel, chpasswd */
+  applyTask: (id, payload) => delay(850)
+};
+
+/* ═══ 4. Helpers ═════════════════════════════════════════ */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(props)) k in n && k !== 'list' && k !== 'role' ? n[k] = v : n.setAttribute(k, v);
+  n.append(...kids); return n;
+};
+const svg = (inner, size = 20, sw = 1.7) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const ICONS = {
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  keyboard:'<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14h9"/>',
+  wifi:'<path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9 9 0 0 1 12.4 0M9 16.1a4.5 4.5 0 0 1 6 0M12 19.5h.01"/>',
+  shield:'<path d="M12 3 4.5 6v5c0 5 3.3 8.3 7.5 10 4.2-1.7 7.5-5 7.5-10V6L12 3Z"/><path d="m8.8 12 2.2 2.2 4.3-4.4"/>',
+  lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.500 12 18.500 2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="3"/>',
+  chevron:'<path d="m14.5 6-6 6 6 6"/>',
+  check:'<path d="m4.500 12.500 5 5 10-11"/>',
+  folder:'<path d="M3 7.5a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  terminal:'<path d="m5 7 5 5-5 5M13 17h6"/>',
+  gear:'<circle cx="12" cy="12" r="3.200"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/>'
+};
+const icon = (name, size, sw) => svg(ICONS[name], size, sw);
+$$('[data-icon]').forEach(n => {
+  const big = n.classList.contains('icon');
+  n.innerHTML = icon(n.dataset.icon, big ? 28 : 18);
+});
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const finePointer = matchMedia('(pointer: fine)').matches;
+const currentLayout = () => LAYOUTS.find(l => l.id === state.keyboard);
+const currentLocale = () => LOCALES.find(l => l[0] === state.locale);
+
+/* ═══ 5. Arc of dots (echoes the boot animation) ═════════ */
+const DOT = i => `hsl(${28 - i * 40} 94% 60%)`;   // orange → coral
+(function drawArc(){
+  let out = '';
+  for (let i = 0; i < 13; i++) {
+    const t = i / 12, a = Math.PI * (1 - t);
+    out += `<circle cx="${115 + 106 * Math.cos(a)}" cy="${62 - 56 * Math.sin(a)}" r="${2.4 + Math.sin(Math.PI*t) * 2.6}" fill="${DOT(t)}" style="--i:${i}"/>`;
+  }
+  $('#arc').innerHTML = out;
+  out = '';
+  for (let i = 0; i < 28; i++) {
+    const a = i / 28 * 2 * Math.PI - Math.PI / 2;
+    out += `<circle cx="${64 + 56 * Math.cos(a)}" cy="${64 + 56 * Math.sin(a)}" r="4" fill="${DOT(Math.abs(1 - i / 14))}"/>`;
+  }
+  $('#ring').innerHTML = out;
+})();
+
+/* ═══ 6. Greeting ════════════════════════════════════════ */
+const GREETINGS = [['en','hello'],['de','hallo'],['fr','bonjour'],['es','hola'],['bg','здравей'],['ja','こんにちは'],['it','ciao'],['pt','olá']];
+GREETINGS.forEach(([lang, text]) => $('#hello').append(el('span', {lang, textContent:text})));
+let greetIndex = 0, greetTimer;
+function showGreeting(i){ $$('#hello span').forEach((s,j) => s.classList.toggle('on', i === j)); }
+function startGreetings(){
+  clearInterval(greetTimer); greetIndex = 0; showGreeting(0);
+  greetTimer = setInterval(() => showGreeting(greetIndex = (greetIndex + 1) % GREETINGS.length), 2500);
+}
+
+/* ═══ 7. Screens ═════════════════════════════════════════ */
+const bcp47 = id => id.replace('_','-');
+function localeSubtitle(id, english){
+  const [lang, region] = id.split('_');
+  if (lang === 'en' && state.locale.startsWith('en')) return english;
+  try {
+    const ui = bcp47(state.locale);
+    const name = new Intl.DisplayNames([ui], {type:'language'}).of(lang === 'zh' ? 'zh-Hans' : lang);
+    const place = new Intl.DisplayNames([ui], {type:'region'}).of(region);
+    return `${name.charAt(0).toLocaleUpperCase(ui)}${name.slice(1)}, ${place}`;
+  } catch { return english; }
+}
+function applyLanguage(){
+  document.documentElement.lang = bcp47(state.locale);
+  document.title = t('region');
+  for (const [sel, key] of Object.entries(STATIC_TEXT)) {
+    const n = $(sel);
+    n.firstElementChild ? n.lastChild.textContent = t(key) : n.textContent = t(key);   // keep leading icons
+  }
+  STATIC_ATTRS.forEach(([sel, attr, key]) => $(sel).setAttribute(attr, t(key)));
+  $$('#lang-list .row').forEach(row => {
+    const l = LOCALES.find(x => x[0] === row.dataset.id);
+    row.querySelector('small').textContent = localeSubtitle(l[0], l[2]);
+  });
+  const empty = $('#lang-list .empty'); if (empty) empty.textContent = t('langEmpty');
+  renderLayouts(); renderToggles(); paintAccount();
+  if (networks.length) { renderNetworks(); netStatus(); }
+}
+/* Language */
+function renderLanguages(){
+  const q = $('#lang-search').value.trim().toLocaleLowerCase();
+  const list = $('#lang-list');
+  const hits = LOCALES.filter(l => l.join(' ').toLocaleLowerCase().includes(q));
+  list.replaceChildren(...hits.map(([id, native, english]) => {
+    const row = el('div', {className:'row', role:'option', id:'loc-' + id, tabIndex: -1});
+    row.innerHTML = `<span class="main"><b>${native}</b><small>${localeSubtitle(id, english)}</small></span><span class="check">${icon('check',18,2.4)}</span>`;
+    row.dataset.id = id;
+    row.onclick = () => {
+      const change = () => selectLocale(id);                    // soft crossfade for pointer choices
+      document.startViewTransition && !reduced.matches && id !== state.locale ? document.startViewTransition(change) : change();
+    };
+    return row;
+  }));
+  if (!hits.length) list.append(el('p', {className:'empty', textContent:t('langEmpty')}));
+  paintLocale();
+}
+function paintLocale(){
+  $$('#lang-list .row').forEach(r => {
+    const on = r.dataset.id === state.locale;
+    r.setAttribute('aria-selected', on);
+  });
+  const shown = $('#loc-' + state.locale);
+  shown ? $('#lang-search').setAttribute('aria-activedescendant', shown.id) : $('#lang-search').removeAttribute('aria-activedescendant');
+}
+function selectLocale(id){
+  if (id === state.locale) return paintLocale();
+  state.locale = id; applyLanguage(); paintLocale();
+}
+$('#lang-search').oninput = () => {
+  renderLanguages();                              // mark what Enter would pick, without switching yet
+  const rows = $$('#lang-list .row');
+  if (rows.length && !rows.some(r => r.dataset.id === state.locale)) rows[0].classList.add('cand');
+};
+$('#lang-search').onkeydown = e => {
+  if (e.key === 'Enter') { const c = $('#lang-list .cand'); if (c && !e.repeat) selectLocale(c.dataset.id); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const rows = $$('#lang-list .row'); if (!rows.length) return;
+  const i = rows.findIndex(r => r.dataset.id === state.locale);
+  rows.forEach(r => r.classList.remove('cand'));
+  const n = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+  selectLocale(n.dataset.id); n.scrollIntoView({block:'nearest'});
+};
+
+/* Keyboard */
+function renderLayouts(){
+  $('#layouts').replaceChildren(...LAYOUTS.map(l => {
+    const b = el('button', {className:'chip', type:'button', role:'radio'});
+    b.dataset.id = l.id;
+    b.innerHTML = `<b>${t(l.name)}</b><small>${t(l.sub)}</small>`;
+    b.onclick = () => selectLayout(l.id);
+    return b;
+  }));
+  selectLayout(state.keyboard);
+}
+function selectLayout(id){
+  state.keyboard = id;
+  $$('#layouts .chip').forEach(c => { const on = c.dataset.id === id; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; });
+  $('#kbd-test').value = '';
+  renderKeys(false);
+}
+let shiftDown = false;
+function renderKeys(shift){
+  shiftDown = shift;
+  $('#kbd').replaceChildren(...currentLayout().rows.map((pair, r) => {
+    const chars = [...pair[shift ? 1 : 0]];
+    return el('div', {}, ...chars.map((c, i) => {
+      const k = el('span', {className:'key', textContent:c});
+      k.dataset.code = KEY_CODES[r][i]; return k;
+    }));
+  }));
+}
+$('#layouts').onkeydown = e => {
+  const step = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key];
+  if (!step) return;
+  e.preventDefault(); e.stopPropagation();
+  const i = LAYOUTS.findIndex(l => l.id === state.keyboard);
+  selectLayout(LAYOUTS[(i + step + LAYOUTS.length) % LAYOUTS.length].id);
+  $('#layouts [aria-checked="true"]').focus();
+};
+const keyCap = code => $(`#kbd [data-code="${code}"]`);
+$('#kbd-test').addEventListener('keydown', e => {
+  if (e.key === 'Shift') return renderKeys(true);
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  const rows = currentLayout().rows;
+  for (let r = 0; r < KEY_CODES.length; r++) {
+    const i = KEY_CODES[r].indexOf(e.code);
+    if (i < 0) continue;
+    const chars = [...rows[r][e.shiftKey ? 1 : 0]];
+    let ch = chars[i]; if (!ch) return;
+    if (e.getModifierState('CapsLock') && /\p{L}/u.test(ch)) ch = e.shiftKey ? ch.toLowerCase() : ch.toUpperCase();
+    e.preventDefault();                                   // simulate the chosen layout
+    const t = e.target; t.setRangeText(ch, t.selectionStart, t.selectionEnd, 'end');
+    keyCap(e.code)?.classList.add('down');
+  }
+});
+$('#kbd-test').addEventListener('keyup', e => {
+  if (e.key === 'Shift') return renderKeys(false);
+  keyCap(e.code)?.classList.remove('down');
+});
+$('#kbd-test').addEventListener('blur', () => renderKeys(false));
+
+/* Network */
+let networks = [], scanRun = 0, joinRun = 0, joining = null;
+async function scan(){
+  const run = ++scanRun;
+  joinRun++; joining = null;
+  $('#net-status').textContent = t('scanning');
+  $('#net-list').replaceChildren(el('div', {className:'empty', innerHTML:'<span class="spin" style="display:inline-block"></span>'}));
+  const found = await system.scanNetworks();
+  if (run !== scanRun) return;
+  networks = found;
+  renderNetworks(); netStatus();
+}
+function netStatus(){
+  const n = state.network;
+  $('#net-status').textContent = n.connected ? t('connectedTo', {v:n.ssid}) : t('found', {n:networks.length});
+}
+const bars = s => `<svg class="bars" width="18" height="14" role="img" aria-label="${t('signal', {n:s})}">${[0,1,2,3].map(i => `<rect class="${i < s ? 'on' : ''}" x="${i*5}" y="${10 - i*3}" width="3" height="${4 + i*3}" rx="1"/>`).join('')}</svg>`;
+function renderNetworks(){
+  $('#net-list').replaceChildren(...networks.map((net, i) => {
+    const wrap = el('div', {className:'net'});
+    const btn = el('button', {className:'row net-btn', type:'button', 'aria-expanded':'false'});
+    btn.innerHTML = `<span class="main"><b></b><small></small></span><span class="meta">${net.secure ? icon('lock',15) : ''}${bars(net.signal)}</span>`;
+    btn.querySelector('b').textContent = net.ssid;
+    wrap.append(btn);
+    wrap.dataset.ssid = net.ssid;
+    if (net.secure) {
+      const box = el('div', {className:'expand'});
+      box.innerHTML = `<div><form class="join" novalidate><label class="field"><span class="sr">${t('password')}</span><input class="input" type="password" placeholder="${t('password')}" autocomplete="off"></label><button class="btn primary" type="submit">${t('join')}</button></form><p class="err" id="net-err-${i}" role="alert"></p></div>`;
+      wrap.append(box);
+      const form = box.querySelector('form'), input = box.querySelector('input'), err = box.querySelector('.err');
+      input.setAttribute('aria-describedby', 'net-err-' + i);
+      input.oninput = () => { err.textContent = ''; input.removeAttribute('aria-invalid'); };
+      form.onsubmit = e => {
+        e.preventDefault();
+        if (input.value.length < 8) { err.textContent = t('netPwErr'); input.setAttribute('aria-invalid','true'); input.focus(); return; }
+        join(net, input.value);
+      };
+    }
+    btn.onclick = () => {
+      if (state.network.connected && state.network.ssid === net.ssid) return;
+      const open = !wrap.classList.contains('open');
+      $$('.net').forEach(n => { n.classList.remove('open'); n.firstChild.setAttribute('aria-expanded','false'); });
+      if (!net.secure) return join(net);
+      wrap.classList.toggle('open', open); btn.setAttribute('aria-expanded', open);
+      if (open) setTimeout(() => { wrap.querySelector('input').focus({preventScroll:true}); wrap.scrollIntoView({block:'nearest', behavior: reduced.matches ? 'auto' : 'smooth'}); }, 120);
+    };
+    return wrap;
+  }));
+  paintNetworks();
+}
+function paintNetworks(){
+  $$('.net').forEach(w => {
+    const ssid = w.dataset.ssid, small = w.querySelector('small');
+    const on = state.network.connected && state.network.ssid === ssid;
+    small.className = on ? 'ok' : '';
+    small.textContent = on ? '✓ ' + t('connected') : joining === ssid ? t('connecting') : '';
+    w.firstChild.classList.toggle('busy', joining === ssid);
+    const j = w.querySelector('.join .btn');
+    if (j) j.innerHTML = joining === ssid ? `<span class="spin" aria-label="${t('connecting')}"></span>` : t('join');
+  });
+}
+async function join(net, password){
+  const run = ++joinRun;
+  joining = net.ssid;
+  state.network = {ssid:null, connected:false, skipped:false};
+  paintNetworks(); netStatus(); refreshFooter();
+  await system.joinNetwork(net.ssid, password);
+  if (run !== joinRun) return;                  // superseded by a newer choice
+  joining = null;
+  state.network = {ssid:net.ssid, connected:true, skipped:false};
+  $$('.net').forEach(n => n.classList.remove('open'));
+  paintNetworks(); netStatus(); refreshFooter();
+}
+$('#rescan').onclick = () => { state.network = {ssid:null, connected:false, skipped:false}; refreshFooter(); scan(); };
+$('#skip').onclick = () => {
+  joinRun++; joining = null;
+  state.network = {ssid:null, connected:false, skipped:true};
+  paintNetworks(); netStatus(); next(true);
+};
+
+/* Toggles */
+function toggleRow(obj, key, title, desc){
+  const sw = el('button', {type:'button', className:'switch', role:'switch', 'aria-checked':String(obj()[key]), 'aria-label':title});
+  const row = el('div', {className:'item'});
+  row.innerHTML = `<span><b>${title}</b><small>${desc}</small></span>`;
+  row.append(sw);
+  row.onclick = () => { obj()[key] = !obj()[key]; sw.setAttribute('aria-checked', obj()[key]); };
+  return row;
+}
+function renderToggles(){
+  $('#privacy').replaceChildren(...PRIVACY.map(([k,title,desc]) => toggleRow(() => state.privacy, k, t(title), t(desc))));
+  $('#login-pref').replaceChildren(toggleRow(() => state.account, 'requirePassword', t('reqPw'), t('reqPwD')));
+}
+
+/* Account */
+const CYR = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sht',ъ:'a',ь:'y',ю:'yu',я:'ya',ы:'y',э:'e',ё:'yo',і:'i',є:'ye',ї:'yi'};
+function suggestUsername(name){
+  const first = (name.trim().split(/\s+/)[0] || '').toLowerCase();
+  return [...first].map(c => CYR[c] ?? c).join('')
+    .replace(/ß/g,'ss').normalize('NFD').replace(/[^a-z0-9_-]/g,'').replace(/^[^a-z_]+/,'').slice(0,32);
+}
+function strength(pw){
+  if (!pw) return 0;
+  if (pw.length < 8 || /^(.)\1+$/.test(pw) || /^(password|12345678|qwerty)/i.test(pw)) return 1;
+  const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\d/, /[^\p{L}\d]/u].filter(r => r.test(pw)).length;
+  return Math.min(4, 1 + (kinds >= 2) + (pw.length >= 12) + (kinds >= 3 || pw.length >= 16));
+}
+const RULES = {   // each returns a translation key, or '' when valid
+  fullName: a => a.fullName.trim() ? '' : 'eName',
+  username: a => !a.username ? 'eUser'
+    : !/^[a-z_]/.test(a.username) ? 'eStart'
+    : !/^[a-z_][a-z0-9_-]{0,31}$/.test(a.username) ? 'eChars'
+    : RESERVED.includes(a.username) ? 'eReserved' : '',
+  password: a => a.password.length >= 8 ? '' : 'ePass',
+  confirm: a => !a.confirm ? 'eConfirm' : a.confirm === a.password ? '' : 'eMismatch'
+};
+const touched = new Set();
+const accountValid = () => Object.values(RULES).every(r => !r(state.account));
+function paintAccount(){
+  const a = state.account;
+  const level = strength(a.password);
+  const hints = {
+    fullName:'', username: a.username && !RULES.username(a) ? t('hHome', {v:`/home/${a.username}`}) : t('hUser'),
+    password: t('pw' + level),
+    confirm: a.confirm && !RULES.confirm(a) ? '✓ ' + t('match') : ''
+  };
+  for (const id in RULES) {
+    const err = touched.has(id) ? RULES[id](a) : '';
+    const help = $('#h-' + id);
+    help.textContent = err ? t(err) : hints[id];
+    help.className = 'help' + (err ? ' bad' : id === 'confirm' && hints.confirm ? ' good' : '');
+    $('#' + id).setAttribute('aria-invalid', !!err);
+  }
+  $$('#meter i').forEach((s,i) => s.classList.toggle('on', i < level));
+  $('#meter').style.setProperty('--m', ['#c3231b','#c3231b','#d97706','#4d8f1f','#168a45'][level]);
+  refreshFooter();
+}
+for (const id of Object.keys(RULES)) {
+  const input = $('#' + id);
+  input.addEventListener('input', () => {
+    state.account[id] = input.value;
+    if (id === 'username') { state.account.usernameEdited = !!input.value; touched.add(id); }
+    if (id === 'fullName' && !state.account.usernameEdited) {
+      $('#username').value = state.account.username = suggestUsername(input.value);
+    }
+    paintAccount();
+  });
+  input.addEventListener('blur', () => { if (input.value) { touched.add(id); paintAccount(); } });
+}
+$('#account').onsubmit = e => { e.preventDefault(); next(); };
+$('#reveal').onclick = e => {
+  e.preventDefault();
+  const show = $('#password').type === 'password';
+  $('#password').type = $('#confirm').type = show ? 'text' : 'password';
+  $('#reveal').setAttribute('aria-pressed', show);
+};
+
+/* Applying */
+let applyRun = 0;
+async function apply(){
+  const run = ++applyRun;
+  const p = setupPayload();
+  const tasks = [
+    ['locale','tLocale'], ['keyboard','tKeyboard'],
+    ...(p.network.connected ? [['network','tNetwork']] : []),
+    ['privacy','tPrivacy'], ['user','tUser'], ['desktop','tDesktop']
+  ];
+  $('#apply-error').textContent = ''; $('#retry').hidden = true;
+  $('#tasks').replaceChildren(...tasks.map(([,label]) => el('li', {innerHTML:`<span class="st"><span class="spin"></span>${icon('check',16,2.8)}</span><span>${t(label)}</span>`})));
+  const progress = f => {
+    $$('#ring circle').forEach((c,i) => c.classList.toggle('on', i < Math.round(f * 28)));
+    $('#ring').setAttribute('aria-valuenow', Math.round(f * 100));
+  };
+  progress(0);
+  try {
+    for (let i = 0; i < tasks.length; i++) {
+      const li = $('#tasks').children[i];
+      li.className = 'run'; progress((i + .5) / tasks.length);
+      await system.applyTask(tasks[i][0], p);
+      if (run !== applyRun) return;
+      li.className = 'done'; progress((i + 1) / tasks.length);
+    }
+  } catch (err) {
+    if (run !== applyRun) return;
+    $('#apply-error').textContent = t('applyErr');
+    $('#retry').hidden = false; return;
+  }
+  state.account.password = state.account.confirm = '';      // don't keep secrets around
+  $('#password').value = $('#confirm').value = '';
+  await delay(600);
+  if (run === applyRun) go('ready');
+}
+$('#retry').onclick = apply;
+
+/* Ready */
+function renderReady(){
+  const a = state.account, name = a.fullName.trim();
+  $('#ready-title').textContent = t('allSet', {v:name.split(/\s+/)[0]});
+  $('#avatar').textContent = name.split(/\s+/).slice(0,2).map(w => [...w][0]).join('').toUpperCase();
+  const on = Object.values(state.privacy).filter(Boolean).length;
+  const rows = [
+    [t('sLang'), currentLocale()[1]],
+    [t('sKeyboard'), `${t(currentLayout().name)} (${t(currentLayout().sub)})`],
+    [t('sNetwork'), state.network.connected ? state.network.ssid : t('offline')],
+    [t('sSharing'), on ? t('optsOn', {n:`${on}/${PRIVACY.length}`}) : t('allOff')],
+    [t('sAccount'), a.username],
+    [t('sLogin'), a.requirePassword ? t('pwReq') : t('autoLogin')]
+  ];
+  $('#summary').replaceChildren(...rows.flatMap(([k,v]) => [el('dt', {textContent:k}), el('dd', {textContent:v})]));
+}
+
+/* ═══ 8. State machine ═══════════════════════════════════ */
+const SCREENS = {
+  welcome:  {enter:startGreetings, leave:() => clearInterval(greetTimer)},
+  language: {focus:'#lang-search', enter:() => requestAnimationFrame(() => $('#loc-' + state.locale)?.scrollIntoView({block:'nearest'}))},
+  keyboard: {},
+  network:  {enter:() => { if (!networks.length) scan(); }, valid:() => state.network.connected || state.network.skipped},
+  privacy:  {},
+  account:  {focus:'#fullName', enter:() => paintAccount(), valid:accountValid,
+             invalid:() => { Object.keys(RULES).forEach(k => touched.add(k)); paintAccount(); $('#' + Object.keys(RULES).find(k => RULES[k](state.account))).focus(); }},
+  applying: {enter:apply, locked:true},
+  ready:    {enter:renderReady, locked:true}
+};
+const screenEl = id => $(`.screen[data-step="${id}"]`);
+let lastMove = 0;
+
+function refreshFooter(){
+  const s = SCREENS[state.step];
+  $('#next').setAttribute('aria-disabled', s.valid ? !s.valid() : false);
+  $('#skip').hidden = state.step !== 'network' || state.network.connected;
+}
+
+function go(id){
+  const from = STEPS.indexOf(state.step), to = STEPS.indexOf(id), dir = to >= from ? 1 : -1;
+  SCREENS[state.step].leave?.();
+  const old = screenEl(state.step), neu = screenEl(id);
+  state.step = id;
+  lastMove = performance.now();
+
+  // Place the incoming screen on the correct side before transitioning
+  if (old !== neu) {
+    neu.style.transition = 'none';
+    neu.style.setProperty('--dir', dir); neu.scrollTop = 0;
+    neu.offsetWidth; neu.style.transition = '';
+    old.style.setProperty('--dir', -dir);
+  }
+  $$('.screen').forEach(s => { s.classList.toggle('active', s === neu); s.inert = s !== neu; });
+
+  const card = $('.card');
+  card.classList.toggle('no-footer', ['welcome','applying','ready'].includes(id));
+  card.classList.toggle('no-dots', ['welcome','ready'].includes(id));
+  $$('#dots i').forEach((d,i) => { d.className = i + 1 === to ? 'now' : i + 1 < to ? 'done' : ''; });
+  refreshFooter();
+  SCREENS[id].enter?.();
+
+  // Don't pop up the on-screen keyboard on touch devices
+  const sel = SCREENS[id].focus;
+  const target = sel && (finePointer || !/search|Name/.test(sel)) ? $(sel) : neu.querySelector('h1');
+  target.focus({preventScroll:true});
+}
+
+function next(force){
+  const s = SCREENS[state.step];
+  if (s.locked) return;
+  if (!force && s.valid && !s.valid()) return s.invalid?.();
+  go(STEPS[STEPS.indexOf(state.step) + 1]);
+}
+function back(){
+  const i = STEPS.indexOf(state.step);
+  if (i > 0 && !SCREENS[state.step].locked) go(STEPS[i - 1]);
+}
+for (let i = 0; i < 6; i++) $('#dots').append(el('i'));   // language → applying
+$('#begin').onclick = () => next();
+$('#next').onclick = () => next();
+$('#back').onclick = back;
+
+/* ═══ 9. Keyboard, desktop, theme ════════════════════════ */
+document.addEventListener('keydown', e => {
+  if (e.isComposing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!$('#desktop').inert) return;
+  const t = e.target, typing = t.matches('input:not([type=checkbox])');
+  if (e.key === 'Enter') {
+    if (e.repeat) return e.preventDefault();
+    if (t.closest('.join')) return;                               // the form joins the network
+    if (t.matches('button:not([role="radio"])')) return;          // native click
+    e.preventDefault();
+    if (performance.now() - lastMove <= 250) return;               // one press, one step
+    state.step === 'ready' ? $('#start').click() : next();
+  } else if (e.key === 'Escape' || (e.key === 'ArrowLeft' && !typing)) {
+    e.preventDefault();
+    if (e.key === 'Escape') {
+      const open = $('.net.open');                                // close inner layers first
+      if (state.step === 'network' && open) { open.classList.remove('open'); open.firstChild.setAttribute('aria-expanded','false'); open.firstChild.focus(); return; }
+      if (state.step === 'language' && $('#lang-search').value) { $('#lang-search').value = ''; renderLanguages(); return; }
+    }
+    if (!e.repeat) back();
+  }
+});
+
+function clock(){ $('#clock').textContent = new Date().toLocaleString(bcp47(state.locale), {weekday:'short', hour:'2-digit', minute:'2-digit'}); }
+setInterval(clock, 10000);
+$('#start').onclick = () => {
+  clock();
+  $('#desk-title').textContent = t('deskHi', {v:state.account.fullName.trim().split(/\s+/)[0]});
+  $('#desktop').inert = false; $('#setup').inert = true;
+  $('#desktop').classList.add('on');
+  $('#desk-title').focus({preventScroll:true});
+};
+$('#replay').onclick = () => {
+  applyRun++; scanRun++; joinRun++; joining = null; networks = []; touched.clear();
+  state = {...freshState(), step:state.step};
+  $('#account').reset();
+  $('#password').type = $('#confirm').type = 'password';
+  $('#reveal').setAttribute('aria-pressed','false');
+  $('#lang-search').value = ''; $('#net-list').replaceChildren();
+  renderLanguages(); applyLanguage();
+  $('#desktop').classList.remove('on'); $('#desktop').inert = true; $('#setup').inert = false;
+  go('welcome');
+};
+
+const root = document.documentElement;
+function setTheme(t){
+  root.dataset.theme = t;
+  $('#theme').setAttribute('aria-pressed', t === 'dark');
+}
+$('#theme').innerHTML = `<svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+$('#theme').onclick = () => {
+  const t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.startViewTransition && !reduced.matches ? document.startViewTransition(() => setTheme(t)) : setTheme(t);
+};
+
+/* ═══ 10. Boot handoff ═══════════════════════════════════
+   Frame 0 matches the last frame of the boot video (object-fit: contain).
+   1. the blob rolls across the wordmark, erasing it
+   2. rolls back to the centre of the screen
+   3. unfolds into the welcome card                                     */
+const BOOT = {cx:799.90, cy:539.88, textEnd:1168, radii:[22.28,22.34,22.41,22.48,22.61,22.75,22.86,22.95,23.05,23.11,23.14,23.22,23.34,23.42,23.45,23.5,23.56,23.64,23.73,23.81,23.89,23.95,23.97,24.02,24.09,24.14,24.17,24.19,24.19,24.19,24.19,24.22,24.28,24.31,24.28,24.22,24.17,24.14,24.12,24.11,24.05,23.98,23.95,23.92,23.91,23.86,23.8,23.78,23.72,23.61,23.52,23.42,23.38,23.34,23.23,23.09,23.0,22.92,22.84,22.8,22.7,22.53,22.38,22.27,22.14,21.98,21.86,21.77,21.69,21.58,21.39,21.22,21.09,20.94,20.75,20.56,20.38,20.2,20.05,19.89,19.73,19.58,19.44,19.31,19.16,18.97,18.84,18.78,18.7,18.61,18.55,18.52,18.48,18.48,18.52,18.59,18.73,18.84,18.92,19.05,19.19,19.33,19.5,19.66,19.8,19.98,20.19,20.38,20.55,20.7,20.88,21.05,21.19,21.3,21.39,21.53,21.72,21.91,22.08,22.17,22.22,22.33,22.45,22.56,22.72,22.86,22.95,23.03,23.11,23.22,23.3,23.33,23.38,23.44,23.5,23.56,23.62,23.69,23.75,23.81,23.89,23.98,24.05,24.08,24.11,24.16,24.2,24.19,24.12,24.11,24.16,24.19,24.19,24.19,24.19,24.17,24.14,24.12,24.11,24.08,24.05,24.0,23.95,23.92,23.89,23.81,23.7,23.66,23.61,23.52,23.45,23.41,23.33,23.23,23.11,22.95,22.84,22.78,22.73,22.7,22.59,22.41,22.25,22.14,22.05,21.95,21.84,21.7,21.58,21.45,21.27,21.06,20.91,20.78,20.62,20.44,20.27,20.11,19.94,19.77,19.58,19.36,19.19,19.06,18.94,18.81,18.69,18.56,18.48,18.45,18.42,18.39,18.36,18.38,18.47,18.58,18.64,18.72,18.84,18.97,19.11,19.25,19.41,19.61,19.81,20.0,20.17,20.33,20.47,20.61,20.8,20.98,21.11,21.2,21.31,21.45,21.64,21.84,21.97,22.03,22.12,22.22,22.31,22.47,22.61,22.7,22.78,22.83,22.89,22.98,23.06,23.11,23.14,23.19,23.25,23.31,23.38,23.44,23.5,23.58,23.67,23.77,23.83,23.86,23.92,23.98,24.03,24.08,24.05,24.0,24.03,24.06,24.06,24.06,24.05,24.0,23.94,23.89,23.89,23.92,23.92,23.86,23.8,23.77,23.7,23.62,23.58,23.55,23.48,23.41,23.34,23.27,23.22,23.19,23.08,22.95,22.88,22.8,22.72,22.67,22.58,22.39,22.22,22.11,22.02,21.91,21.77,21.62,21.52,21.41,21.27,21.12,20.98,20.81,20.62,20.44,20.25,20.08,19.92,19.77,19.61,19.45,19.31,19.19,19.06,18.94,18.81,18.73,18.7,18.62,18.55,18.52,18.48,18.45,18.45,18.53,18.62,18.69,18.78,18.91,19.03,19.17,19.31,19.45,19.64,19.84,20.0,20.16,20.33,20.47,20.64,20.83,20.95,21.06,21.2,21.39,21.59,21.75,21.88,22.0,22.12,22.25,22.38,22.47,22.53,22.64,22.77,22.83,22.86,22.92,23.02,23.08,23.12,23.19,23.25,23.31,23.38,23.44,23.5,23.56,23.64,23.73,23.83,23.89,23.92,24.0,24.08,24.08,24.09,24.12,24.12,24.16,24.19,24.19,24.2,24.2,24.14,24.06,24.03,24.05,24.05,23.98,23.92,23.89,23.83,23.77,23.73,23.69,23.62,23.55,23.45,23.38,23.31,23.27,23.2,23.08,22.94,22.84,22.78,22.7,22.62,22.52,22.36,22.23,22.09,21.92,21.81,21.73,21.61,21.47,21.34,21.22,21.09,20.94,20.75,20.56,20.38,20.19,20.02,19.86,19.7,19.56,19.44,19.31,19.19,19.06,18.94,18.81,18.72,18.67,18.61,18.55,18.52,18.48,18.5,18.56,18.66,18.8,18.94,19.05,19.16,19.28,19.41,19.56,19.75,19.95,20.17,20.34,20.48,20.64,20.78,20.92,21.09,21.27,21.39,21.5,21.64,21.83,22.03,22.19]};
+function bezier(x1, y1, x2, y2){          // same curve syntax as CSS
+  const at = (a, b, t) => 3*a*t*(1-t)**2 + 3*b*t*t*(1-t) + t**3;
+  return x => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo+hi)/2; at(x1,x2,m) < x ? lo = m : hi = m; } return at(y1,y2,lo); };
+}
+function playBoot(){
+  const boot = $('#boot'), blob = $('#boot-blob'), glow = $('#boot-glow'), black = $('#boot-black');
+  const easeInOut = bezier(.77, 0, .175, 1);
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const spring = (t, response) => { const w = 2*Math.PI/response; return 1 - (1 + w*t) * Math.exp(-w*t); };  // critically damped
+  const HOLD = 260, SWEEP = 620, RETURN = 560, MORPH = 780;
+  const T1 = HOLD, T2 = T1 + SWEEP, T3 = T2 + RETURN - 60, END = T3 + MORPH;
+  let start, raf, finished = false, target;
+
+  // Outline at (x, y), rolled by `turn` radians, as a list of points
+  const outline = (x, y, turn) => BOOT.radii.map((r, i) => {
+    const a = i / BOOT.radii.length * 2 * Math.PI + turn;
+    return [x + r * Math.cos(a), y + r * Math.sin(a)];
+  });
+  const draw = pts => {
+    const d = 'M' + pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L') + 'Z';
+    blob.setAttribute('d', d); glow.setAttribute('d', d);
+  };
+
+  // The real card, expressed in the video's 1920×1080 coordinates
+  function measure(){
+    const c = $('.card').getBoundingClientRect();
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const ox = (innerWidth - 1920 * s) / 2, oy = (innerHeight - 1080 * s) / 2;
+    const w = c.width / s, h = c.height / s, cx = (c.left - ox) / s + w/2, cy = (c.top - oy) / s + h/2;
+    const R = parseFloat(getComputedStyle($('.card')).borderTopLeftRadius) / s;
+    // cast a ray at each angle onto the rounded rectangle
+    const pts = BOOT.radii.map((_, i) => {
+      const a = i / BOOT.radii.length * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a);
+      let lo = 0, hi = Math.hypot(w, h);
+      for (let k = 0; k < 28; k++) {
+        const m = (lo + hi) / 2, qx = Math.abs(dx*m) - (w/2 - R), qy = Math.abs(dy*m) - (h/2 - R);
+        const dist = Math.hypot(Math.max(qx,0), Math.max(qy,0)) + Math.min(Math.max(qx,qy), 0) - R;
+        dist < 0 ? lo = m : hi = m;
+      }
+      return [cx + dx*lo, cy + dy*lo];
+    });
+    // the card is translucent: composite it over the page colour for a seamless swap
+    const css = getComputedStyle(root);
+    const probe = el('canvas', {width:1, height:1}).getContext('2d');
+    probe.fillStyle = css.getPropertyValue('--bg'); probe.fillRect(0,0,1,1);
+    probe.fillStyle = css.getPropertyValue('--card'); probe.fillRect(0,0,1,1);
+    return {pts, colour: [...probe.getImageData(0,0,1,1).data].slice(0,3)};
+  }
+
+  function frame(now){
+    start ??= now;
+    const t = now - start;
+    if (t < T3) {
+      const out = easeInOut(clamp((t - T1) / SWEEP)), home = easeInOut(clamp((t - T2) / RETURN));
+      const x = lerp(lerp(BOOT.cx, BOOT.textEnd, out), 960, home);
+      draw(outline(x, BOOT.cy, (x - BOOT.cx) / (BOOT.textEnd - BOOT.cx) * Math.PI));
+      // everything left of the blob's leading edge has been erased
+      if (t < T2) $('#boot-wipe').setAttribute('x', t < T1 ? 0 : x + 6);
+      else $('#boot-text').style.display = 'none';
+    } else {
+      target ??= measure();
+      $('#boot-text').style.display = 'none';
+      const k = Math.min(1, spring((t - T3) / 1000, .56) / spring(MORPH / 1000, .56));
+      const from = outline(960, BOOT.cy, (960 - BOOT.cx) / (BOOT.textEnd - BOOT.cx) * Math.PI);
+      // match points by screen angle so the rolled blob unfolds without twisting
+      const shift = Math.round((960 - BOOT.cx) / (BOOT.textEnd - BOOT.cx) / 2 * from.length);
+      draw(target.pts.map((p, i) => {
+        const q = from[(i - shift + from.length) % from.length];
+        return [lerp(q[0], p[0], k), lerp(q[1], p[1], k)];
+      }));
+      const tint = clamp((k - .04) / .7);
+      blob.setAttribute('fill', `rgb(${target.colour.map(v => Math.round(lerp(255, v, tint))).join(',')})`);
+      glow.setAttribute('opacity', .26 * (1 - clamp(k * 1.6)));
+      black.style.opacity = 1 - easeInOut(clamp(k / .85));
+    }
+    if (t < END) raf = requestAnimationFrame(frame); else finish();
+  }
+
+  function finish(){
+    if (finished) return;
+    finished = true;
+    cancelAnimationFrame(raf);
+    removeEventListener('keydown', skip, true); removeEventListener('resize', finish);
+    document.body.classList.remove('booting');
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 400);
+    $('#setup').inert = false; $('#theme').inert = false;
+    startGreetings();
+    if (!reduced.matches) $$('.welcome>*:not(.arc)').forEach((n, i) => n.animate(
+      [{opacity:0, transform:'translateY(10px)'}, {opacity:1, transform:'none'}],
+      {duration:520, delay:80 + i*60, easing:'cubic-bezier(.23,1,.32,1)', fill:'backwards'}));
+    lastMove = performance.now();
+    screenEl('welcome').querySelector('h1').focus({preventScroll:true});
+  }
+  // any key or click skips ahead, without also pressing something underneath
+  function skip(e){ e.preventDefault(); e.stopImmediatePropagation(); finish(); }
+
+  $('#setup').inert = true; $('#theme').inert = true;
+  addEventListener('keydown', skip, true);
+  addEventListener('resize', finish);
+  boot.addEventListener('pointerdown', finish);
+  if (reduced.matches) setTimeout(finish, 600);        // no movement: a plain crossfade
+  else raf = requestAnimationFrame(frame);
+}
+
+/* ═══ 11. Start ══════════════════════════════════════════ */
+renderLanguages(); applyLanguage();
+go('welcome');
+playBoot();
+</script>
+</body>
+</html>

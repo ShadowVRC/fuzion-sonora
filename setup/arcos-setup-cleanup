@@ -1,0 +1,9 @@
+#!/bin/sh
+if [ -f /var/lib/arcos/remove-autologin ]; then
+  rm -f /etc/sddm.conf.d/20-arcos-autologin.conf /var/lib/arcos/remove-autologin
+fi
+if id arcos-setup >/dev/null 2>&1; then
+  userdel -r arcos-setup 2>/dev/null
+  rm -f /etc/sudoers.d/20-arcos-setup /usr/share/wayland-sessions/arcos-setup.desktop
+fi
+exit 0
