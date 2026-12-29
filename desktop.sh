@@ -244,7 +244,7 @@ font=Inter,10,-1,5,400,0,0,0,0,0
 AnimationDurationFactor=0.5
 EOF
 printf '[Basic Settings]\nIndexing-Enabled=false\n' > "$CONF/baloofilerc"
-printf '[KSplash]\nEngine=none\nTheme=None\n' > "$CONF/ksplashrc"   # no KDE splash screen
+printf '[KSplash]\nEngine=KSplashQML\nTheme=org.arcos.desktop\n' > "$CONF/ksplashrc"   # black fade into the desktop
 
 cat > "$CONF/kscreenlockerrc" <<'EOF'
 [Greeter]
@@ -378,9 +378,20 @@ SESSION_FILE=$(pacman -Fl plasma-workspace | grep -oE 'usr/share/wayland-session
 [ -n "$SESSION_FILE" ] || { echo "ERROR: no Wayland session file listed for plasma-workspace."; exit 1; }
 SESSION=$(basename "$SESSION_FILE" .desktop)
 echo "    session: $SESSION"
+echo "$SESSION" > "$AIR/usr/share/arcos/session"
+
+# First-start setup assistant (shown once on an installed system)
+mkdir -p "$AIR/usr/share/arcos/setup"
+install -m644 "$HERE/setup/arcos-setup.html" "$HERE/setup/bridge.js" "$HERE/setup/install-setup.sh" "$AIR/usr/share/arcos/setup/"
+install -Dm644 "$HERE/arcos_setup.py"        "$AIR/usr/local/lib/arcos/arcos_setup.py"
+install -Dm644 "$HERE/arcos_setup_helper.py" "$AIR/usr/local/lib/arcos/arcos_setup_helper.py"
+printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_setup.py\n' > "$BIN/arcos-setup"
+printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_setup_helper.py\n' > "$BIN/arcos-setup-helper"
+printf '#!/bin/sh\nexec dbus-run-session kwin_wayland --no-lockscreen --no-global-shortcuts --exit-with-session /usr/local/bin/arcos-setup\n' > "$BIN/arcos-setup-session"
+install -m755 "$HERE/setup/arcos-setup-cleanup" "$BIN/arcos-setup-cleanup"
 printf '[Autologin]\nUser=liveuser\nSession=%s\nRelogin=true\n' "$SESSION" > "$AIR/etc/sddm.conf.d/10-autologin.conf"
 
-for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer arcos-cc systemsettings kcmshell6 arcos-clean-defaults; do
+for s in arcos-first-login arcos-diagnose arcos-liveuser-setup arcos-theme arcos-settings arcos-apps arcos-installer arcos-cc systemsettings kcmshell6 arcos-clean-defaults arcos-setup arcos-setup-helper arcos-setup-session arcos-setup-cleanup; do
   echo "file_permissions+=([\"/usr/local/bin/$s\"]=\"0:0:755\")" >> "$PROFILE/profiledef.sh"
 done
 source "$HERE/boot.sh"

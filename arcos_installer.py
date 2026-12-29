@@ -120,7 +120,6 @@ def build_install_script(disk, username, full_name, hostname, timezone, locale,
     """Build the privileged installation script; values are quoted as shell literals."""
     q = shlex.quote
     return f"""set -Eeuo pipefail
-IFS= read -r INSTALL_PASSWORD
 DISK={q(disk)}
 USER_NAME={q(username)}
 FULL_NAME={q(full_name)}
@@ -249,9 +248,6 @@ echo 'KEYMAP=us' > /etc/vconsole.conf
 sed -i "s/^#$LOCALE UTF-8/$LOCALE UTF-8/" /etc/locale.gen
 printf 'LANG=%s\\n' "$LOCALE" > /etc/locale.conf
 locale-gen
-useradd -m -G wheel -c "$FULL_NAME" "$USER_NAME"
-printf '%%wheel ALL=(ALL:ALL) ALL\\n' > /etc/sudoers.d/10-wheel
-chmod 0440 /etc/sudoers.d/10-wheel
 systemctl enable NetworkManager.service sddm.service bluetooth.service power-profiles-daemon.service
 mkdir -p /etc/plymouth
 printf '[Daemon]\\nTheme=fuzion\\nShowDelay=0\\n' > /etc/plymouth/plymouthd.conf
@@ -273,6 +269,7 @@ if "plymouth" not in hooks:
 PY
 mkinitcpio -P
 /usr/local/bin/arcos-clean-defaults
+sh /usr/share/arcos/setup/install-setup.sh
 GPUS=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' || true)
 if echo "$GPUS" | grep -qi nvidia && echo "$GPUS" | grep -qiE 'intel|advanced micro'; then
     sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&modprobe.blacklist=nouveau /' /etc/default/grub
@@ -294,8 +291,6 @@ fi
 grub-mkconfig -o /boot/grub/grub.cfg
 CHROOT
 
-printf '%s:%s\\n' "$USER_NAME" "$INSTALL_PASSWORD" | arch-chroot /mnt chpasswd
-unset INSTALL_PASSWORD
 release_mnt || echo "Note: the new drive is still in use; shutting down will close it safely."
 progress 'Installation complete.'
 """
@@ -677,22 +672,19 @@ class InstallerWindow(Adw.ApplicationWindow):
     # ---------------- 4. Account ----------------
     def build_account(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        title = Gtk.Label(label="Create your account")
+        title = Gtk.Label(label="Name this computer")
         title.add_css_class("arcos-title")
         title.set_halign(Gtk.Align.START)
         box.append(title)
+        sub = Gtk.Label(label="You create your account when ArcOS first starts.")
+        sub.add_css_class("arcos-sub")
+        sub.set_halign(Gtk.Align.START)
+        box.append(sub)
 
         grp = Adw.PreferencesGroup()
-        self.name_entry = Adw.EntryRow(title="Full Name")
-        self.user_entry = Adw.EntryRow(title="Username")
         self.host_entry = Adw.EntryRow(title="Computer Name")
         self.host_entry.set_text("arcos-sonora")
-        self.pass_entry = Adw.PasswordEntryRow(title="Password")
-        self.pass2_entry = Adw.PasswordEntryRow(title="Confirm Password")
-
-        self.name_entry.connect("changed", self._on_name_changed)
-        for w in (self.name_entry, self.user_entry, self.host_entry, self.pass_entry, self.pass2_entry):
-            grp.add(w)
+        grp.add(self.host_entry)
         box.append(grp)
 
         self.account_err = Gtk.Label(label="")
@@ -700,10 +692,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         box.append(self.account_err)
 
         self.stack.add_named(self._wrap_page(box), "account")
-
-    def _on_name_changed(self, entry):
-        if not self.user_entry.get_text():
-            self.user_entry.set_text(slugify_user(entry.get_text()))
 
     # ---------------- 5. Summary ----------------
     def build_summary(self):
@@ -798,7 +786,7 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.sum_tz.set_subtitle(self.timezone)
             self.sum_disk.set_subtitle(GLib.markup_escape_text(
                 self.install_choice["text"] if self.install_choice else "Preview disk"))
-            self.sum_user.set_subtitle(f"{self.full_name} (@{self.username}) · {self.hostname}")
+            self.sum_user.set_subtitle(f"Created on first start · computer name {self.hostname}")
 
     def go_back(self, _btn):
         if self.page_idx > 0:
@@ -812,23 +800,10 @@ class InstallerWindow(Adw.ApplicationWindow):
                 return
             self.disk_err.set_text("")
         if self.page_idx == 3:
-            self.full_name = self.name_entry.get_text().strip() or "ArcOS User"
-            self.username = slugify_user(self.user_entry.get_text().strip() or self.full_name)
             self.hostname = self.host_entry.get_text().strip() or "arcos-sonora"
             if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", self.hostname):
                 self.account_err.set_text("Computer name must contain only letters, numbers, and hyphens.")
                 return
-            if self.username == "root":
-                self.account_err.set_text("Please choose a different username.")
-                return
-            p1, p2 = self.pass_entry.get_text(), self.pass2_entry.get_text()
-            if len(p1) < 4:
-                self.account_err.set_text("Please choose a password of at least 4 characters.")
-                return
-            if p1 != p2:
-                self.account_err.set_text("Passwords do not match.")
-                return
-            self.password = p1
             self.account_err.set_text("")
         if self.page_idx == 4:
             self.confirm_install()
@@ -896,10 +871,6 @@ class InstallerWindow(Adw.ApplicationWindow):
             )
             if process.stdin is None or process.stdout is None:
                 raise OSError("Installer process pipes could not be opened.")
-            try:
-                process.stdin.write(self.password + "\n")
-            except BrokenPipeError:
-                pass
             process.stdin.close()
             recent_output = []
             with open(log_path, "w", encoding="utf-8") as log:

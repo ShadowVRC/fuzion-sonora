@@ -125,3 +125,6 @@ layer-shell-qt
 
 # Finds other systems (such as Windows) for the boot menu
 os-prober
+
+# Shows the first-start setup assistant
+webkitgtk-6.0
