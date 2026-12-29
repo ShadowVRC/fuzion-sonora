@@ -171,7 +171,7 @@ Target = usr/share/applications/*
 [Action]
 Description = Keeping only the ArcOS Sonora themes
 When = PostTransaction
-Exec = /bin/sh /usr/local/bin/arcos-clean-defaults
+Exec = /bin/sh -c "test ! -f /usr/local/bin/arcos-clean-defaults || sh /usr/local/bin/arcos-clean-defaults"
 EOF
 
 echo "==> Installing fast app-discovery helper (arcos-apps) for Spotlight launcher"

@@ -138,11 +138,24 @@ if lsblk -nrpo MOUNTPOINT "$DISK" | grep -v '^[[:space:]]*$' >/dev/null; then
     echo "Selected disk has a mounted partition; unmount it and try again." >&2
     exit 1
 fi
+release_mnt() {{
+    sync
+    # stop background helpers (such as the package key agent) still running from the new system
+    for proc in /proc/[0-9]*; do
+        if readlink "$proc/root" "$proc/cwd" "$proc/exe" "$proc"/fd/* 2>/dev/null | grep -qE '^/mnt(/|$)'; then
+            kill "${{proc#/proc/}}" 2>/dev/null || true
+        fi
+    done
+    sleep 1
+    # if something still holds it, detach now and let it finish closing; data is already synced
+    umount -R /mnt 2>/dev/null || umount -R -l /mnt
+    sync
+}}
 cleanup() {{
     result=$?
     if [ "$result" -ne 0 ] && mountpoint -q /mnt; then
     gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true
-        umount -R /mnt || echo "WARNING: could not unmount /mnt after the failure." >&2
+        release_mnt || echo "WARNING: could not unmount /mnt after the failure." >&2
     fi
     return "$result"
 }}
@@ -268,9 +281,11 @@ sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&quiet splash /' /etc/default/grub
 if [ "$MODE" != erase ]; then
     # own boot partition plus a firmware entry; the other system's boot files are not touched
     grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS
-    echo 'GRUB_DISABLE_OS_PROBER=false' >> /etc/default/grub
-    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=10/; s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/' /etc/default/grub
 fi
+# Start straight into ArcOS, with no boot menu. Other systems are chosen from the computer's own
+# boot menu. (Listing them in GRUB would make it show its menu again.)
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/; s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' /etc/default/grub
+echo 'GRUB_DISABLE_OS_PROBER=true' >> /etc/default/grub
 if [ -d /sys/firmware/efi ]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ArcOS --removable
 else
@@ -281,7 +296,7 @@ CHROOT
 
 printf '%s:%s\\n' "$USER_NAME" "$INSTALL_PASSWORD" | arch-chroot /mnt chpasswd
 unset INSTALL_PASSWORD
-umount -R /mnt
+release_mnt || echo "Note: the new drive is still in use; shutting down will close it safely."
 progress 'Installation complete.'
 """
 
