@@ -33,6 +33,10 @@ mkdir -p "$AIR/usr/share/plasma/plasmoids" \
 cp -r "$HERE/plasma-shell/applets/"* "$AIR/usr/share/plasma/plasmoids/"
 cp -r "$HERE/plasma-shell/lockscreen/org.arcos.desktop" "$AIR/usr/share/plasma/look-and-feel/org.arcos.desktop"
 cp -r "$HERE/plasma-shell/sddm-theme/arcos-sonora" "$AIR/usr/share/sddm/themes/arcos-sonora"
+# The ArcOS lock screen: used by the login screen, and copied over Plasma's own screen lock
+install -m644 "$HERE/plasma-shell/lock/ArcLock.qml" "$AIR/usr/share/sddm/themes/arcos-sonora/ArcLock.qml"
+install -Dm644 "$HERE/plasma-shell/lock/ArcLock.qml" "$AIR/usr/share/arcos/lock/ArcLock.qml"
+install -Dm644 "$HERE/plasma-shell/lock/LockScreen.qml" "$AIR/usr/share/arcos/lock/LockScreen.qml"
 
 echo "==> Branding ArcOS Sonora OS identity"
 cat > "$AIR/etc/os-release" <<'EOF'
@@ -153,6 +157,12 @@ done
 # Make the ArcOS taskbar Plasma's one and only default panel
 t=/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
 [ -f "$t" ] && cp /usr/share/arcos/panel-layout.js "$t"
+# Replace KDE's screen lock with the ArcOS one (this is the folder Plasma actually reads)
+d=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
+if [ -d "$d" ]; then
+  rm -rf "$d"/*
+  cp /usr/share/arcos/lock/ArcLock.qml /usr/share/arcos/lock/LockScreen.qml "$d"/
+fi
 exit 0
 EOF
 mkdir -p "$AIR/usr/share/arcos"
