@@ -31,7 +31,21 @@ mkdir -p "$AIR/usr/share/plasma/plasmoids" \
          "$AIR/usr/share/plasma/look-and-feel" \
          "$AIR/usr/share/sddm/themes"
 cp -r "$HERE/plasma-shell/applets/"* "$AIR/usr/share/plasma/plasmoids/"
-cp -r "$HERE/plasma-shell/lockscreen/org.arcos.desktop" "$AIR/usr/share/plasma/look-and-feel/org.arcos.desktop"
+# The ArcOS look-and-feel: only a plain black splash that Plasma fades out over the desktop.
+# Written here so the build does not depend on a folder in the repository.
+LNF="$AIR/usr/share/plasma/look-and-feel/org.arcos.desktop"
+mkdir -p "$LNF/contents/splash"
+cat > "$LNF/metadata.json" <<'EOF'
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": { "Id": "org.arcos.desktop", "Name": "ArcOS Sonora", "Version": "1.0",
+               "Authors": [ { "Name": "Fuzion" } ], "License": "GPL-2.0-or-later" }
+}
+EOF
+cat > "$LNF/contents/splash/Splash.qml" <<'EOF'
+import QtQuick
+Rectangle { color: "black"; property int stage }
+EOF
 cp -r "$HERE/plasma-shell/sddm-theme/arcos-sonora" "$AIR/usr/share/sddm/themes/arcos-sonora"
 # The ArcOS lock screen: used by the login screen, and copied over Plasma's own screen lock
 install -m644 "$HERE/plasma-shell/lock/ArcLock.qml" "$AIR/usr/share/sddm/themes/arcos-sonora/ArcLock.qml"
