@@ -81,6 +81,7 @@ PlasmoidItem {
         accent: root.accent
         defaultTimeout: notifSettings.popupTimeout > 0 ? notifSettings.popupTimeout : 5000
         suppressed: root.expanded || root.dndOn
+        area: Plasmoid.containment ? Plasmoid.containment.screenGeometry : Qt.rect(0, 0, Screen.width, Screen.height)
         onFiled: root.filedCount++
     }
     property int filedCount: 0
