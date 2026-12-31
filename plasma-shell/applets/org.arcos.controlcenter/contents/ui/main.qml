@@ -52,6 +52,13 @@ PlasmoidItem {
     property string listMessage: ""
     property var wifiList: []
     property var btList: []
+    property string btBusy: ""          // "scan", "power" or the address being connected
+    function btRun(busy, ...args) {
+        if (btBusy !== "") return;      // one Bluetooth action at a time
+        btBusy = busy;
+        listMessage = "";
+        cc(...args);
+    }
     property var sinkList: []
     property string pendingWifiSsid: ""
 
@@ -86,7 +93,7 @@ PlasmoidItem {
             root.wifiOn = d.wifiOn;
             root.wifiName = d.wifiName || "Not connected";
             root.btAvailable = d.btAvailable;
-            root.btOn = d.btOn;
+            if (root.btBusy === "") root.btOn = d.btOn;
             root.btName = d.btName || "On";
             root.nightLightOn = d.nightLight;
             root.brightnessAvailable = d.brightness >= 0;
@@ -100,7 +107,7 @@ PlasmoidItem {
         }
         root.listMessage = d.message || "";
         if (d.kind === "wifi") root.wifiList = d.rows;
-        else if (d.kind === "bt") root.btList = d.rows;
+        else if (d.kind === "bt") { root.btList = d.rows; root.btOn = d.on; root.btBusy = ""; }
         else if (d.kind === "sinks") root.sinkList = d.rows;
     }
 
@@ -873,8 +880,29 @@ PlasmoidItem {
                         checked: root.btOn
                         onClicked: {
                             root.btOn = checked;
-                            root.cc("bt-power", checked ? "on" : "off");
+                            root.btRun("power", "bt-power", checked ? "on" : "off");
                         }
+                    }
+                }
+
+                RowLayout {
+                    visible: root.btOn
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: root.btBusy === "scan" ? "Searching\u2026" : (root.listMessage || "Put new devices in pairing mode")
+                        color: root.fgMuted
+                        font.family: "Inter"
+                        font.pixelSize: 11
+                    }
+                    Rectangle {
+                        width: 70; height: 26; radius: 13
+                        color: scanHover.hovered ? root.tileHover : root.tileBg
+                        opacity: root.btBusy === "" ? 1 : 0.5
+                        Text { anchors.centerIn: parent; text: "Search"; color: root.fgPrimary; font.family: "Inter"; font.pixelSize: 11 }
+                        HoverHandler { id: scanHover }
+                        TapHandler { onTapped: root.btRun("scan", "bt-scan") }
                     }
                 }
 
@@ -916,7 +944,7 @@ PlasmoidItem {
                                     font.weight: Font.DemiBold
                                 }
                                 Text {
-                                    text: parent.parent.parent.modelData.connected ? "Connected" : "Tap to connect"
+                                    text: root.btBusy === parent.parent.parent.modelData.mac ? "Connecting\u2026" : parent.parent.parent.modelData.connected ? "Connected" : parent.parent.parent.modelData.paired ? "Tap to connect" : "Tap to pair"
                                     color: parent.parent.parent.modelData.connected ? Qt.rgba(0.09, 0.1, 0.15, 0.78) : root.fgMuted
                                     font.family: "Inter"
                                     font.pixelSize: 11
@@ -927,7 +955,7 @@ PlasmoidItem {
                         HoverHandler { id: bdHover }
                         TapHandler {
                             onTapped: {
-                                root.cc(parent.modelData.connected ? "bt-disconnect" : "bt-connect", parent.modelData.mac);
+                                root.btRun(parent.modelData.mac, parent.modelData.connected ? "bt-disconnect" : "bt-connect", parent.modelData.mac);
                             }
                         }
                     }
