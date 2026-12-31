@@ -89,10 +89,25 @@ def bt_list(message=""):
     rows = []
     for line in run("bluetoothctl", "devices", timeout=4)[1].splitlines():
         m = re.match(r"Device ([0-9A-F:]{17}) (.*)", line)
-        if m:
+        # nameless devices show their address as the name; they only clutter the list
+        if m and m.group(2) != m.group(1).replace(":", "-"):
             info = run("bluetoothctl", "info", m.group(1), timeout=3)[1]
-            rows.append({"mac": m.group(1), "name": m.group(2), "connected": "Connected: yes" in info})
-    return {"kind": "bt", "rows": rows, "message": message}
+            rows.append({"mac": m.group(1), "name": m.group(2), "connected": "Connected: yes" in info,
+                         "paired": "Paired: yes" in info})
+    rows.sort(key=lambda r: (not r["connected"], not r["paired"], r["name"].lower()))
+    show = run("bluetoothctl", "show", timeout=3)[1]
+    return {"kind": "bt", "rows": rows, "message": message, "on": "Powered: yes" in show}
+
+
+def bt_connect(mac):
+    """Pair first if this is a new device."""
+    if "Paired: yes" not in run("bluetoothctl", "info", mac, timeout=4)[1]:
+        rc, out = run("bluetoothctl", "--agent", "NoInputNoOutput", "pair", mac, timeout=30)
+        if rc or "Failed to pair" in out:
+            return "Could not pair. Put the device in pairing mode, then press Search."
+    run("bluetoothctl", "trust", mac, timeout=5)
+    rc, out = run("bluetoothctl", "connect", mac, timeout=25)
+    return "" if rc == 0 and "Failed" not in out else "Paired, but it did not connect. Try again."
 
 
 def parse_sinks(text):
@@ -140,11 +155,18 @@ def main(argv):
         rc, _ = run("nmcli", "--wait", "20", "device", "wifi", "connect", args[0], *extra, timeout=25)
         return wifi_list("" if rc == 0 else "Could not connect. Check the password and try again.")
     elif cmd == "bt-power":
-        run("bluetoothctl", "power", args[0])
+        if args[0] == "on":
+            run("rfkill", "unblock", "bluetooth")   # a blocked radio refuses to power on
+        rc, _ = run("bluetoothctl", "power", args[0], timeout=10)
+        return bt_list("" if rc == 0 else "Bluetooth could not be switched " + args[0] + ".")
+    elif cmd == "bt-scan":
+        run("bluetoothctl", "--timeout", "8", "scan", "on", timeout=14)
         return bt_list()
-    elif cmd in ("bt-connect", "bt-disconnect"):
-        rc, _ = run("bluetoothctl", cmd[3:], args[0], timeout=20)
-        return bt_list("" if rc == 0 else "Could not reach that device.")
+    elif cmd == "bt-connect":
+        return bt_list(bt_connect(args[0]))
+    elif cmd == "bt-disconnect":
+        rc, _ = run("bluetoothctl", "disconnect", args[0], timeout=20)
+        return bt_list("" if rc == 0 else "Could not disconnect.")
     elif cmd == "sink":
         run("wpctl", "set-default", args[0])
         return sink_list()

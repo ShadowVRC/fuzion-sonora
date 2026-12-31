@@ -54,6 +54,7 @@ mkdir -p "$AIR/usr/local/lib/arcos" "$AIR/usr/share/applications" "$SKEL/.local/
 install -Dm644 "$HERE/arcos_common.py"   "$AIR/usr/local/lib/arcos/arcos_common.py"
 install -Dm644 "$HERE/arcos_ui.py"       "$AIR/usr/local/lib/arcos/arcos_ui.py"
 install -Dm755 "$HERE/arcos_settings.py" "$AIR/usr/local/lib/arcos/arcos_settings.py"
+install -Dm644 "$HERE/arcos_drivers.py"  "$AIR/usr/local/lib/arcos/arcos_drivers.py"
 install -Dm644 "$HERE/arcos_cc.py"       "$AIR/usr/local/lib/arcos/arcos_cc.py"
 printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/arcos_cc.py "$@"\n' > "$BIN/arcos-cc"
 cat > "$BIN/arcos-settings" <<'EOF'

@@ -28,6 +28,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import arcos_common as C  # noqa: E402
+import arcos_drivers as D  # noqa: E402
 import arcos_ui as U  # noqa: E402
 
 
@@ -1608,10 +1609,54 @@ class ServicesPage(Page):
             bg(lambda: sh(["rfkill", "block" if on else "unblock", "all"]), None)
 
 
+# ============================================================================ Drivers
+class DriversPage(Page):
+    name, title, icon = "drivers", "Drivers", "application-x-firmware-symbolic"
+
+    def build(self):
+        self.rows = []
+        self.group = make_group("This computer\u2019s hardware",
+                                "Most drivers are built in. Extra ones are downloaded, so connect to the internet first.")
+        self.group.set_header_suffix(small_button("Refresh", self.refresh))
+        self.widget.add(self.group)
+
+    def gather(self):
+        return [(d,) + D.advice(d) for d in D.devices()]
+
+    def refresh(self):
+        bg(self.gather, self.show)
+
+    def show(self, data):
+        if isinstance(data, Exception):
+            return
+        clear_group(self.group, self.rows)
+        for dev, status, packages in data:
+            r = action_row("%s: %s" % (dev["kind"], dev["name"]), status)
+            if packages and not D.installed(packages):
+                r.add_suffix(small_button("Install", lambda p=packages: self.change(p, True), "suggested-action"))
+            elif packages == D.NVIDIA:
+                r.add_suffix(small_button("Remove", lambda p=packages: self.change(p, False), "destructive-action"))
+            self.group.add(r)
+            self.rows.append(r)
+        if not data:
+            r = action_row("No hardware could be listed")
+            self.group.add(r)
+            self.rows.append(r)
+
+    def change(self, packages, install):
+        if os.path.exists("/run/archiso"):
+            self.win.toast("Install ArcOS first; drivers cannot be added to the live USB.")
+            return
+        # a full update goes with it: a driver built for a newer system than this one would not load
+        command = "sudo pacman -Syu --needed " if install else "sudo pacman -Rns "
+        spawn(["konsole", "-e", "sh", "-c", command + " ".join(packages)
+               + "; echo; echo 'Restart the computer to finish.'; read -p 'Press Enter to close.' x"])
+
+
 # ============================================================================ window
 PAGES = [NetworkPage, BluetoothPage, DisplayPage, SoundPage, PowerPage, AppearancePage, EffectsPage,
          ShellPage, InputPage, ShortcutsPage, AccessPage, DefaultAppsPage, StartupPage, LockPage,
-         DateTimePage, LanguagePage, ServicesPage, WindowsPage, AboutPage]
+         DateTimePage, LanguagePage, ServicesPage, DriversPage, WindowsPage, AboutPage]
 
 
 class SettingsWindow(Adw.ApplicationWindow):

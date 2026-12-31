@@ -128,3 +128,9 @@ os-prober
 
 # Shows the first-start setup assistant
 webkitgtk-6.0
+
+# Sound firmware and profiles (needed by most laptops)
+sof-firmware
+alsa-firmware
+alsa-ucm-conf
+alsa-utils
