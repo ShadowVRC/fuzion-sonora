@@ -52,6 +52,11 @@ install -m644 "$HERE/plasma-shell/lock/ArcLock.qml" "$AIR/usr/share/sddm/themes/
 install -Dm644 "$HERE/plasma-shell/lock/ArcLock.qml" "$AIR/usr/share/arcos/lock/ArcLock.qml"
 install -Dm644 "$HERE/plasma-shell/lock/LockScreen.qml" "$AIR/usr/share/arcos/lock/LockScreen.qml"
 
+echo "==> ArcOS Plasma theme (frosted dock and popups) and volume/brightness pop-up"
+python3 "$HERE/arcos_plasma_theme.py" "$AIR/usr/share/plasma/desktoptheme/arcos"
+mkdir -p "$AIR/usr/share/arcos/osd"
+cp "$HERE/plasma-shell/osd/"* "$AIR/usr/share/arcos/osd/"
+
 echo "==> Branding ArcOS Sonora OS identity"
 cat > "$AIR/etc/os-release" <<'EOF'
 NAME="ArcOS Sonora"
@@ -178,6 +183,13 @@ if [ -d "$d" ]; then
   rm -rf "$d"/*
   cp /usr/share/arcos/lock/ArcLock.qml /usr/share/arcos/lock/LockScreen.qml "$d"/
 fi
+# ArcOS volume/brightness pop-up. Plasma builds its own into a module, so point the module at ours.
+# Runs again from the pacman hook, because an update restores Plasma's files.
+m=/usr/lib/qt6/qml/org/kde/plasma/workspace/osd
+if [ -f "$m/qmldir" ] && [ -d /usr/share/arcos/osd ]; then
+  mkdir -p "$m/arcos" && cp /usr/share/arcos/osd/* "$m/arcos/"
+  sed -i '/^prefer /d; s#^Osd \([0-9.]*\) .*#Osd \1 arcos/Osd.qml#; s#^OsdItem \([0-9.]*\) .*#OsdItem \1 arcos/OsdItem.qml#' "$m/qmldir"
+fi
 exit 0
 EOF
 mkdir -p "$AIR/usr/share/arcos"
@@ -192,6 +204,7 @@ Target = usr/share/sddm/themes/*
 Target = usr/share/plasma/*
 Target = usr/share/color-schemes/*
 Target = usr/share/applications/*
+Target = usr/lib/qt6/qml/org/kde/plasma/workspace/osd/*
 
 [Action]
 Description = Keeping only the ArcOS Sonora themes
@@ -257,6 +270,7 @@ print(json.dumps(apps))
 EOF
 
 echo "==> Plasma defaults for new users (Light mode + snappy performance)"
+printf '[Theme]\nname=arcos\n' > "$CONF/plasmarc"
 cat > "$CONF/kdeglobals" <<'EOF'
 [Icons]
 Theme=ArcOS-Sonora

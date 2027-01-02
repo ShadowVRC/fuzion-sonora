@@ -23,6 +23,12 @@ EOF
 
 printf '[Daemon]\nTheme=fuzion\nShowDelay=0\n' > "$AIR/etc/plymouth/plymouthd.conf"
 
+# Keep the boot screen up until the animation has finished, then fade it out (see boot/arcos-boot-wait)
+install -Dm755 "$HERE/boot/arcos-boot-wait" "$AIR/usr/local/bin/arcos-boot-wait"
+install -Dm644 "$HERE/boot/plymouth-quit.conf" "$AIR/etc/systemd/system/plymouth-quit.service.d/zz-arcos-wait.conf"
+install -Dm644 "$HERE/boot/sddm-after-plymouth.conf" "$AIR/etc/systemd/system/sddm.service.d/arcos-boot.conf"
+echo 'file_permissions+=(["/usr/local/bin/arcos-boot-wait"]="0:0:755")' >> "$PROFILE/profiledef.sh"
+
 HOOKS="$AIR/etc/mkinitcpio.conf.d/archiso.conf"
 python3 - "$HOOKS" <<'PY'
 import re

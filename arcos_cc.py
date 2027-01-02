@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arcos_ui as U  # noqa: E402
@@ -42,6 +43,102 @@ def brightness():
     return int(parts[3].rstrip("%")) if rc == 0 and len(parts) > 4 else -1
 
 
+TIMERS = os.path.expanduser("~/.cache/arcos/timers")
+PROFILES = ["power-saver", "balanced", "performance"]
+
+
+def power_profile():
+    rc, out = run("powerprofilesctl", "get")
+    return out if rc == 0 else ""
+
+
+def power_cycle():
+    """Move to the next power mode this computer actually offers."""
+    have = re.findall(r"^[* ] (\S+):$", run("powerprofilesctl", "list")[1], re.M)
+    order = [p for p in PROFILES if p in have]
+    if order:
+        cur = power_profile()
+        run("powerprofilesctl", "set", order[(order.index(cur) + 1) % len(order)] if cur in order else order[0])
+
+
+def battery(root="/sys/class/power_supply"):
+    """(percent or -1, charging) of the computer's own battery."""
+    try:
+        for name in sorted(os.listdir(root)):
+            d = os.path.join(root, name)
+
+            def read(key):
+                try:
+                    with open(os.path.join(d, key)) as f:
+                        return f.read().strip()
+                except OSError:
+                    return ""
+            # scope "Device" is a mouse or headset battery
+            if read("type") == "Battery" and read("scope") != "Device" and read("capacity").isdigit():
+                return int(read("capacity")), read("status") in ("Charging", "Full")
+    except OSError:
+        pass
+    return -1, False
+
+
+def tray():
+    """The little the dock's status icons need. Runs every few seconds, so keep it cheap."""
+    d = {"kind": "tray", "wifi": -1}
+    d["volume"], d["muted"] = volume()
+    d["battery"], d["charging"] = battery()
+    if wifi_adapter():
+        d["wifi"] = 0
+        for line in run("nmcli", "-t", "-f", "ACTIVE,SIGNAL", "device", "wifi", "list", "--rescan", "no")[1].splitlines():
+            p = line.split(":")
+            if p[0] == "yes" and len(p) > 1:
+                d["wifi"] = 1 if int(p[1] or 0) < 40 else 2 if int(p[1]) < 70 else 3
+    return d
+
+
+def bus(*args):
+    rc, out = run("busctl", "--user", "--json=short", *args)
+    try:
+        return json.loads(out)["data"] if rc == 0 else None
+    except (ValueError, KeyError):
+        return None
+
+
+def background_apps():
+    """Apps that registered a tray icon, which is how they say they are still running."""
+    items = bus("get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems") or []
+    rows = []
+    for item in items:
+        service, slash, path = item.partition("/")
+        path = slash + path if slash else "/StatusNotifierItem"
+
+        def prop(name):
+            return bus("get-property", service, path, "org.kde.StatusNotifierItem", name) or ""
+        name = prop("Title") or prop("Id")
+        if name:
+            rows.append({"service": service, "path": path, "name": name, "icon": prop("IconName")})
+    return {"kind": "apps", "rows": rows, "message": ""}
+
+
+def timer_stop():
+    run("systemctl", "--user", "stop", "arcos-timer.timer")
+    if os.path.isdir(TIMERS):
+        for name in os.listdir(TIMERS):
+            if name.endswith(".arctimer"):
+                os.remove(os.path.join(TIMERS, name))
+
+
+def timer_start(seconds):
+    """The live bar reads the end time and length from the file name."""
+    seconds = max(1, int(seconds))
+    timer_stop()
+    rc, _ = run("systemd-run", "--user", "--collect", "--unit=arcos-timer", "--on-active=%ds" % seconds,
+                "--timer-property=AccuracySec=1s", "/usr/local/bin/arcos-cc", "timer-done")
+    if rc == 0:
+        os.makedirs(TIMERS, exist_ok=True)
+        open(os.path.join(TIMERS, "%d-%d.arctimer" % ((time.time() + seconds) * 1000, seconds)), "w").close()
+
+
 def status():
     d = {"kind": "status", "wifiAvailable": wifi_adapter(), "wifiOn": False, "wifiName": ""}
     if d["wifiAvailable"]:
@@ -59,10 +156,10 @@ def status():
     d["volume"], d["muted"] = volume()
     d["brightness"] = brightness()
     d["nightLight"] = bool(U.get_value("night_light.enabled", False))
-    rc, out = run("playerctl", "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}")
-    state, title, artist = (out.split("\t") + ["", "", ""])[:3] if rc == 0 else ("", "", "")
-    d["mediaPlaying"] = state == "Playing"
-    d["mediaTitle"] = " \u2014 ".join(x for x in (title, artist) if x)
+    d["powerProfile"] = power_profile()
+    d["battery"], d["charging"] = battery()
+    d["appCount"] = len(bus("get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                            "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems") or [])
     return d
 
 
@@ -139,6 +236,26 @@ def main(argv):
         return bt_list()
     if cmd == "sinks":
         return sink_list()
+    if cmd == "tray":
+        return tray()
+    if cmd == "apps":
+        return background_apps()
+    if cmd == "app-open":
+        run("busctl", "--user", "call", args[0], args[1], "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+        return {"kind": "done"}
+    if cmd == "power-cycle":
+        power_cycle()
+        return status()
+    if cmd == "timer-start":
+        timer_start(args[0])
+        return {"kind": "done"}
+    if cmd == "timer-stop":
+        timer_stop()
+        return {"kind": "done"}
+    if cmd == "timer-done":
+        timer_stop()
+        run("notify-send", "-a", "Timer", "-i", "arcos-settings", "-u", "critical", "Timer", "Time is up")
+        return {"kind": "done"}
     if cmd == "volume":
         v = max(0, min(100, int(args[0])))
         run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0")

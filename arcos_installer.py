@@ -221,6 +221,7 @@ for path in \\
     /usr/share/icons/ArcOS-Sonora /usr/share/plymouth/themes/fuzion \\
     /usr/share/plasma/plasmoids/org.arcos.* \\
     /usr/share/plasma/look-and-feel/org.arcos.desktop \\
+    /usr/share/plasma/desktoptheme/arcos \\
     /usr/share/sddm/themes/arcos-sonora \\
     /usr/share/applications/org.arcos.settings.desktop \\
     /usr/share/applications/fuzion-windows-app.desktop \\
@@ -238,6 +239,10 @@ mkdir -p /mnt/etc/pacman.d/hooks
 cp -a /etc/pacman.d/hooks/zz-arcos-clean.hook /mnt/etc/pacman.d/hooks/
 mkdir -p /mnt/etc/skel
 cp -a /etc/skel/. /mnt/etc/skel/
+for d in plymouth-quit sddm; do
+    mkdir -p "/mnt/etc/systemd/system/$d.service.d"
+    cp -a "/etc/systemd/system/$d.service.d/." "/mnt/etc/systemd/system/$d.service.d/"
+done
 
 progress 'Configuring account, language, and boot...'
 arch-chroot /mnt /usr/bin/env USER_NAME="$USER_NAME" FULL_NAME="$FULL_NAME" HOST_NAME="$HOST_NAME" \\

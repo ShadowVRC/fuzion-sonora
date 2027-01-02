@@ -65,6 +65,10 @@ def activate(app):
     black = Gdk.RGBA()
     black.parse("#000000")
     view.set_background_color(black)   # no white flash after the boot animation
+    css = Gtk.CssProvider()
+    css.load_from_string("window { background: #000; }")   # also before the page has drawn
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     view.load_uri(GLib.filename_to_uri(os.path.join(PAGE_DIR, "arcos-setup.html"), None))
     window = Gtk.ApplicationWindow(application=app, title="ArcOS Setup")
     window.set_decorated(False)

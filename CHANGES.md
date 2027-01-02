@@ -1,3 +1,12 @@
+## Beta 2 work (2027-01-02): built and statically checked, not yet booted
+
+- Boot: animation keeps real time, heavy frames preloaded at 30 fps, Plymouth waits for it to end, then fades to black; lock screen fades in.
+- First start: black before the setup page draws; title fades in.
+- Icons: supplied pack for system apps, new folder icons.
+- Dock: full-width frosted pill, new status icons and launcher glyph, Live bar (org.arcos.livebar).
+- Control Center: new capsule layout, Power Mode, background apps, timer.
+- Volume/brightness pop-up: ArcOS version (patches Plasma's OSD module; re-applied after updates).
+
 > **ArcOS Sonora is also being built on KDE Plasma 6 / KWin now** (ArcShell as a Plasma shell package, replacing this Hyprland/Quickshell stack once validated). That work has its own report so it isn't mixed in with this one: see `PLASMA-MILESTONE-1.md` and `PLASMA-TESTING.md`. Nothing below this line, or anywhere in this file's history, has been touched by that work.
 
 # ArcShell first slice: change report

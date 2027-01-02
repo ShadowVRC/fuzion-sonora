@@ -7,8 +7,10 @@ ArcOS Sonora 8x5 reference sheet).
 Only icons redesigned by ArcOS live in this theme; everything else inherits from Papirus.
 Uses plain SVG shapes and gradients so Qt (Plasma/Dolphin) and GTK render them identically.
 """
+import json
 import math
 import os
+import shutil
 import sys
 
 
@@ -543,7 +545,21 @@ INDEX_THEME = """[Icon Theme]
 Name=ArcOS-Sonora
 Comment=ArcOS Sonora gradient squircle icon theme by Fuzion
 Inherits=Papirus-Dark,Papirus,breeze-dark,breeze,hicolor
-Directories=scalable/apps
+Directories=scalable/apps,256x256/apps,scalable/places
+
+[256x256/apps]
+Size=256
+Context=Applications
+Type=Scalable
+MinSize=16
+MaxSize=512
+
+[scalable/places]
+Size=128
+Context=Places
+Type=Scalable
+MinSize=16
+MaxSize=512
 
 [scalable/apps]
 Size=128
@@ -552,6 +568,54 @@ Type=Scalable
 MinSize=16
 MaxSize=512
 """
+
+
+# ---------------------------------------------------------------- folders (file manager design)
+FOLDER_COLORS = {"blue": ("#1f8fc4", "#35aeea"), "red": ("#b82a17", "#dd442b"), "orange": ("#b85214", "#de6b2b"),
+                 "yellow": ("#bd741c", "#e8a030"), "violet": ("#5a47a6", "#7253cc"), "green": ("#57a329", "#74d23f")}
+FOLDER_NAMES = ["folder", "inode-directory", "folder-open", "user-home", "user-desktop", "folder-documents",
+                "folder-download", "folder-downloads", "folder-music", "folder-pictures", "folder-videos",
+                "folder-templates", "folder-publicshare", "folder-remote", "folder-network", "folder-games"]
+# The Files app uses the blue folder
+FILE_MANAGER_NAMES = ["system-file-manager", "org.kde.dolphin", "dolphin"]
+
+
+def folder(color):
+    tab, front = FOLDER_COLORS[color]
+    return svg("", f'<path d="M8 30q0-12 12-12h24q6 0 10 5l5 7h49q12 0 12 12v46H8z" fill="{tab}"/>'
+                   f'<rect x="8" y="30" width="112" height="80" rx="11" fill="{front}"/>')
+
+
+def add_supplied_icons(out, apps_dir):
+    """Folder icons, then the hand-picked PNGs in icons/apps (they replace the drawn ones)."""
+    places = os.path.join(out, "scalable", "places")
+    png_dir = os.path.join(out, "256x256", "apps")
+    os.makedirs(places, exist_ok=True)
+    os.makedirs(png_dir, exist_ok=True)
+
+    def write(directory, name, data):
+        path = os.path.join(directory, name + ".svg")
+        if os.path.lexists(path):
+            os.remove(path)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data)
+
+    for color in FOLDER_COLORS:
+        write(places, "folder-" + color, folder(color))
+    for name in FOLDER_NAMES:
+        write(places, name, folder("blue"))
+    for name in FILE_MANAGER_NAMES:
+        write(apps_dir, name, folder("blue"))
+
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+    with open(os.path.join(source, "map.json"), encoding="utf-8") as f:
+        aliases = json.load(f)
+    for name, others in aliases.items():
+        for target in [name] + others:
+            old = os.path.join(apps_dir, target + ".svg")
+            if os.path.lexists(old):
+                os.remove(old)
+            shutil.copyfile(os.path.join(source, "apps", name + ".png"), os.path.join(png_dir, target + ".png"))
 
 
 def main():
@@ -584,6 +648,7 @@ def main():
                 os.remove(link)
             os.symlink(f"{name}.svg", link)
 
+    add_supplied_icons(out, apps_dir)
     print(f"Generated {count} ArcOS Sonora icons + aliases in {out}")
 
 
