@@ -121,11 +121,24 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
 
+    // shade behind the login block so it reads on a bright wallpaper
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: parent.height * 0.42
+        opacity: panel.opacity
+        gradient: Gradient {
+            GradientStop { position: 0; color: "transparent" }
+            GradientStop { position: 1; color: "#a6000000" }
+        }
+    }
+
     Column {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.height * 0.43 + (root.unlocking ? 0 : root.unit * 16)
-        spacing: root.unit * 22
+        y: root.height * 0.754 + (root.unlocking ? 0 : root.unit * 16)
+        spacing: root.unit * 8
         opacity: root.unlocking ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
@@ -134,7 +147,7 @@ FocusScope {
         Canvas {   // the picture, cut to a circle
             id: face
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.round(root.unit * 160)
+            width: Math.round(root.unit * 96)
             height: width
             property url source: root.avatar
             property string initial: root.initial
@@ -171,22 +184,19 @@ FocusScope {
             MouseArea { anchors.fill: parent; enabled: root.canSwitchUser; onClicked: root.switchUser() }
         }
 
-        Text {   // only needed when the computer has more than one account
+        Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: root.canSwitchUser
-            text: root.userName + "  \u00b7  click the picture to switch"
+            text: root.userName
             color: "white"
             font.family: "Inter"
-            font.pixelSize: Math.round(root.unit * 16)
-            style: Text.Raised
-            styleColor: "#80000000"
+            font.pixelSize: Math.round(root.unit * 24)
         }
 
         Rectangle {
             id: pill
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.round(root.unit * 320)
-            height: Math.round(root.unit * 50)
+            width: Math.round(root.unit * 220)
+            height: Math.round(root.unit * 36)
             radius: height / 2
             color: Qt.rgba(1, 1, 1, 0.24)
             border.width: 1
@@ -205,7 +215,7 @@ FocusScope {
                 readOnly: root.busy
                 color: "white"
                 selectionColor: "#f28a7b"
-                font.pixelSize: Math.round(root.unit * 18)
+                font.pixelSize: Math.round(root.unit * 16)
                 Keys.onReturnPressed: root.send()
                 Keys.onEnterPressed: root.send()
                 Keys.onEscapePressed: root.close()
@@ -213,10 +223,10 @@ FocusScope {
             Text {
                 anchors.centerIn: parent
                 visible: field.text.length === 0
-                text: root.busy ? "Checking\u2026" : "Password"
+                text: root.busy ? "Checking\u2026" : "Enter Password\u2026"
                 color: Qt.rgba(1, 1, 1, 0.8)
                 font.family: "Inter"
-                font.pixelSize: Math.round(root.unit * 17)
+                font.pixelSize: Math.round(root.unit * 15)
             }
             SequentialAnimation {
                 id: shake
@@ -230,7 +240,8 @@ FocusScope {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             height: root.unit * 20
-            text: root.message
+            text: root.message !== "" ? root.message
+                  : root.canSwitchUser ? "Click the picture to switch user" : "Enter your password to unlock"
             color: "white"
             font.family: "Inter"
             font.pixelSize: Math.round(root.unit * 16)
@@ -242,24 +253,37 @@ FocusScope {
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.height * 0.035
-        spacing: root.unit * 36
+        anchors.bottomMargin: root.unit * 10
+        spacing: root.unit * 30
         visible: root.unlocking
 
-        component PowerButton: Text {
+        component PowerButton: Row {
+            id: button
+            property string text
+            property string shape
             signal clicked()
-            color: "white"
-            font.family: "Inter"
-            font.pixelSize: Math.round(root.unit * 17)
-            style: Text.Raised
-            styleColor: "#90000000"
-            opacity: hover.hovered ? 1 : 0.85
+            spacing: root.unit * 7
+            opacity: hover.hovered ? 1 : 0.75
+            Image {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(root.unit * 18)
+                height: width
+                sourceSize: Qt.size(36, 36)
+                source: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'>" + button.shape + "</svg>"
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.text
+                color: "white"
+                font.family: "Inter"
+                font.pixelSize: Math.round(root.unit * 16)
+            }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { margin: 8; onTapped: parent.clicked() }
+            TapHandler { margin: 8; onTapped: button.clicked() }
         }
-        PowerButton { text: "Sleep"; visible: root.canSuspend; onClicked: root.suspend() }
-        PowerButton { text: "Restart"; visible: root.canPower; onClicked: root.restart() }
-        PowerButton { text: "Shut Down"; visible: root.canPower; onClicked: root.shutDown() }
+        PowerButton { text: "Sleep"; shape: "<circle cx='12' cy='12' r='9'/><path d='M4 13h16M7 17h10'/>"; visible: root.canSuspend; onClicked: root.suspend() }
+        PowerButton { text: "Restart"; shape: "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3'/>"; visible: root.canPower; onClicked: root.restart() }
+        PowerButton { text: "Shut Down"; shape: "<path d='M12 3v8M7 6a8.5 8.5 0 1 0 10 0'/>"; visible: root.canPower; onClicked: root.shutDown() }
     }
 
     Component.onCompleted: keys.forceActiveFocus()
