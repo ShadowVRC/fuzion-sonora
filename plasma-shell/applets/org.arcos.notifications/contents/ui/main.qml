@@ -114,26 +114,24 @@ PlasmoidItem {
             color: cHover.hovered ? (root.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
         }
 
-        ColumnLayout {
+        RowLayout {
             id: clockCol
             anchors.centerIn: parent
-            spacing: -1
+            spacing: 8
 
             Text {
-                Layout.alignment: Qt.AlignRight
-                text: root.clockTime
+                text: root.clockDate
                 color: root.fgPrimary
                 font.family: "Inter"
                 font.pixelSize: 12
-                font.weight: Font.DemiBold
             }
 
             Text {
-                Layout.alignment: Qt.AlignRight
-                text: root.clockDate
-                color: root.fgMuted
+                text: root.clockTime
+                color: root.fgPrimary
                 font.family: "Inter"
-                font.pixelSize: 10
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
             }
         }
 
