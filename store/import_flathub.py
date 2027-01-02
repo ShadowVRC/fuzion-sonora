@@ -11,27 +11,6 @@ SOURCES = {"popular": 100, "category/Game": 60}
 CATEGORY = {"game": "games", "office": "productivity", "network": "internet",
             "audiovideo": "media", "graphics": "graphics"}
 
-# Flathub IDs of the entries already built into the store
-BUILT_IN = {"chromium": "org.chromium.Chromium", "dolphin": "org.kde.dolphin", "okular": "org.kde.okular",
-            "gwenview": "org.kde.gwenview", "haruna": "org.kde.haruna", "elisa": "org.kde.elisa",
-            "kwrite": "org.kde.kwrite", "ark": "org.kde.ark", "spectacle": "org.kde.spectacle",
-            "kcalc": "org.kde.kcalc", "kclock": "org.kde.kclock", "kamoso": "org.kde.kamoso",
-            "onlyoffice": "org.onlyoffice.desktopeditors", "blender": "org.blender.Blender",
-            "obs": "com.obsproject.Studio", "steam": "com.valvesoftware.Steam",
-            "discord": "com.discordapp.Discord", "gimp": "org.gimp.GIMP", "bitwarden": "com.bitwarden.desktop"}
-
-def built_in_icons():
-    icons = {}
-    for sample, app_id in BUILT_IN.items():
-        url = f"https://flathub.org/api/v2/appstream/{app_id}"
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ArcOS-Store-Importer/0.1"}), timeout=30) as r:
-                icons[sample] = json.load(r).get("icon") or ""
-        except Exception:
-            print("No icon found for", sample)
-        time.sleep(0.2)
-    return icons
-
 def fetch(path, count):
     req = urllib.request.Request(f"{BASE}/{path}?page=1&per_page={count}",
                                  headers={"User-Agent": "ArcOS-Store-Importer/0.1"})
@@ -58,7 +37,7 @@ def main():
     if not apps:
         raise SystemExit("No apps returned, so flathub.js was left unchanged.")
     with open(OUTPUT, "w", encoding="utf-8") as f:
-        f.write("window.FLATHUB=" + json.dumps(list(apps.values())) + ";window.LINUX_ICONS=" + json.dumps(built_in_icons()) + ";")
+        f.write("window.FLATHUB=" + json.dumps(list(apps.values())) + ";")
     print(f"Saved {len(apps)} apps to {OUTPUT}")
 
 if __name__ == "__main__":
