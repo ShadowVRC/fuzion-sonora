@@ -51,12 +51,20 @@ top = Window.GetY() + Math.Int((Window.GetHeight() - 1080 * scale) / 2);
 sprite = Sprite();
 shown = "";
 
-# Unpack the large pictures while the logo is held, so no file is read during the sweep
+# Resizing a full screen picture takes longer than one frame. So the large ones are all unpacked
+# and resized first, while the logo stands still, and moving pictures only have to be copied.
 next_load = 0;
-fun preload() {
+B = [];          # must exist out here, or the function would fill a private copy and lose it
+fun prepare() {
     loaded = 0;
-    while (next_load < FRAMES && loaded < 2) {
-        if (Z[next_load] == 2 && !B[F[next_load]]) { B[F[next_load]] = Image(F[next_load]); loaded++; }
+    while (next_load < FRAMES && loaded < 3) {
+        if (Z[next_load] == 2 && !B[F[next_load]]) {
+            img = Image(F[next_load]);
+            k = scale * 2;
+            if (k != 1) img = img.Scale(Math.Int(img.GetWidth() * k), Math.Int(img.GetHeight() * k));
+            B[F[next_load]] = img;
+            loaded++;
+        }
         next_load++;
     }
 }
@@ -65,20 +73,13 @@ fun show(i) {
     if (F[i] == shown) return;
     shown = F[i];
     img = B[F[i]];
-    if (!img) img = Image(F[i]);
-    k = scale * Z[i];
-    if (k != 1) img = img.Scale(Math.Int(img.GetWidth() * k), Math.Int(img.GetHeight() * k));
+    if (!img) {
+        img = Image(F[i]);
+        k = scale * Z[i];
+        if (k != 1) img = img.Scale(Math.Int(img.GetWidth() * k), Math.Int(img.GetHeight() * k));
+    }
     sprite.SetImage(img);
     sprite.SetPosition(left + Math.Int(X[i] * scale), top + Math.Int(Y[i] * scale), 0);
-}
-
-# Plymouth waits a full frame time after every draw, so counting draws runs slow when a draw is
-# expensive. The boot progress callback gives real seconds: skip frames to keep up with them.
-seconds = 0;
-first_seconds = -1;
-fun progress(duration, fraction) {
-    if (first_seconds < 0) first_seconds = duration;
-    seconds = duration - first_seconds;
 }
 
 fading = 0;
@@ -89,22 +90,20 @@ fun message(text) {
 tick = 0;
 fade_step = 0;
 fun refresh() {
-    tick++;
-    if (Math.Int(seconds * 60) > tick) tick = Math.Int(seconds * 60);
-    i = tick - 36;          # hold the logo while the pictures load
-    if (i < 0) { preload(); i = 0; }
-    if (i > FRAMES - 1) i = FRAMES - 1;
-    show(i);
     if (fading) {
         fade_step++;
         sprite.SetOpacity(Math.Max(0, 1 - fade_step / 24));
     }
+    if (next_load < FRAMES) { prepare(); return; }
+    tick++;
+    i = tick;
+    if (i > FRAMES - 1) i = FRAMES - 1;
+    show(i);
 }
 
 show(0);
 Plymouth.SetRefreshRate(60);
 Plymouth.SetRefreshFunction(refresh);
-Plymouth.SetBootProgressFunction(progress);
 Plymouth.SetDisplayMessageFunction(message);
 """)
 with open(os.path.join(theme, "fuzion.script"), "w", encoding="utf-8") as f:

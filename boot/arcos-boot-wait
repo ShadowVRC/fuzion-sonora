@@ -3,8 +3,17 @@
 # First start (setup) keeps the title on screen, because the setup page begins with it.
 pid=$(pidof plymouthd) || exit 0
 pid=${pid%% *}
-wait=$(awk -v hz="$(getconf CLK_TCK)" -v start="$(awk '{print $22}' "/proc/$pid/stat")" \
-  '{ w = start / hz + 5.4 - $1; if (w < 0) w = 0; if (w > 8) w = 8; print w }' /proc/uptime)
+# Count from when the picture could first appear: plymouthd may start long before the graphics driver.
+age=$(awk -v hz="$(getconf CLK_TCK)" -v start="$(awk '{print $22}' "/proc/$pid/stat")" '{ print int($1 - start / hz) }' /proc/uptime)
+now=$(date +%s)
+for card in /dev/dri/card*; do
+  [ -e "$card" ] || continue
+  c=$((now - $(stat -c %Y "$card")))
+  if [ "$c" -ge 0 ] && [ "$c" -lt "$age" ]; then age=$c; fi
+done
+wait=$((8 - age))
+[ "$wait" -lt 0 ] && wait=0
+[ "$wait" -gt 9 ] && wait=9
 sleep "$wait"
 if [ ! -e /var/lib/arcos/needs-setup ] && plymouth display-message --text=arcos-fade; then
   sleep 0.6
