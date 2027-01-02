@@ -1,0 +1,71 @@
+{
+ "arcos-settings": [
+  "systemsettings",
+  "preferences-system",
+  "org.gnome.Settings"
+ ],
+ "chromium": [
+  "chromium-browser"
+ ],
+ "konsole": [
+  "org.kde.konsole",
+  "utilities-terminal"
+ ],
+ "kcalc": [
+  "org.kde.kcalc",
+  "accessories-calculator"
+ ],
+ "gwenview": [
+  "org.kde.gwenview",
+  "image-viewer"
+ ],
+ "vlc": [
+  "multimedia-video-player"
+ ],
+ "resources": [
+  "net.nokyan.Resources",
+  "utilities-system-monitor"
+ ],
+ "kate": [
+  "org.kde.kate",
+  "kwrite",
+  "accessories-text-editor"
+ ],
+ "spectacle": [
+  "org.kde.spectacle",
+  "accessories-screenshot"
+ ],
+ "ark": [
+  "org.kde.ark",
+  "utilities-file-archiver"
+ ],
+ "system-software-install": [
+  "plasmadiscover",
+  "arcos-store",
+  "org.kde.discover"
+ ],
+ "system-software-update": [],
+ "steam": [],
+ "user-trash": [],
+ "user-trash-full": [],
+ "office-calendar": [],
+ "kclock": [
+  "preferences-system-time"
+ ],
+ "kweather": [],
+ "kamoso": [
+  "camera-photo"
+ ],
+ "elisa": [
+  "org.kde.elisa",
+  "multimedia-audio-player"
+ ],
+ "printer": [],
+ "preferences-system-bluetooth": [],
+ "network-wireless": [
+  "preferences-system-network"
+ ],
+ "arcos-installer": [
+  "system-software-installer"
+ ]
+}
