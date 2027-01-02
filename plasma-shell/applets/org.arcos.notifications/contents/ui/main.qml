@@ -81,7 +81,6 @@ PlasmoidItem {
         accent: root.accent
         defaultTimeout: notifSettings.popupTimeout > 0 ? notifSettings.popupTimeout : 5000
         suppressed: root.expanded || root.dndOn
-        area: Plasmoid.containment ? Plasmoid.containment.screenGeometry : Qt.rect(0, 0, Screen.width, Screen.height)
         onFiled: root.filedCount++
     }
     property int filedCount: 0
@@ -175,6 +174,21 @@ PlasmoidItem {
 
     // Floating Notification Center card
     fullRepresentation: Item {
+        id: centreCard
+        // rise and fade in each time it opens
+        transform: Translate { id: centreCardRise }
+        ParallelAnimation {
+            id: centreCardEnter
+            NumberAnimation { target: centreCard; property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.longDuration }
+            NumberAnimation { target: centreCardRise; property: "y"; from: 18; to: 0; duration: Kirigami.Units.longDuration * 1.4
+                              easing.type: Easing.Bezier; easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1] }
+        }
+        Connections {
+            target: root
+            function onExpandedChanged() { if (root.expanded) centreCardEnter.restart(); }
+        }
+        Component.onCompleted: centreCardEnter.start()
+
         Layout.preferredWidth: 360
         Layout.preferredHeight: 420
 

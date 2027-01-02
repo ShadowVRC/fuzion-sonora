@@ -7,11 +7,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
+import org.kde.layershell 1.0 as LayerShell
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.core as PlasmaCore
 import org.kde.notificationmanager as NotificationManager
 
-PlasmaCore.Dialog {
+// The compositor places this in the bottom right corner, above the dock and above all windows.
+Window {
     id: popups
 
     required property color cardColor
@@ -20,7 +22,6 @@ PlasmaCore.Dialog {
     required property color fgMuted
     required property color accent
     required property int defaultTimeout
-    required property rect area          // the screen the taskbar is on
     // true while the Notification Center is open or Do Not Disturb is on
     required property bool suppressed
 
@@ -32,17 +33,19 @@ PlasmaCore.Dialog {
     readonly property int exitMs: animate ? 200 : 0
     readonly property var easeOut: [0.23, 1, 0.32, 1, 1, 1]
     readonly property int pad: 12
-    readonly property int barSpace: 72   // height of the floating taskbar and its gap
     property bool showing: false
 
-    type: PlasmaCore.Dialog.Notification
-    location: PlasmaCore.Types.Floating
-    backgroundHints: PlasmaCore.Dialog.NoBackground
+    LayerShell.Window.scope: "arcos-notifications"
+    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.anchors: LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorRight
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.activateOnShow: false
+
+    color: "transparent"
+    width: body.width
+    height: body.height
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-    hideOnWindowDeactivate: false
     visible: showing && !suppressed
-    x: area.x + area.width - width
-    y: area.y + area.height - height - barSpace
 
     // Grow at once, shrink after the exit animation so nothing gets cut off
     function fit() {
@@ -72,7 +75,7 @@ PlasmaCore.Dialog {
         sortOrder: Qt.DescendingOrder
     }
 
-    mainItem: Item {
+    Item {
         id: body
         width: 360 + popups.pad * 2
         height: 1
