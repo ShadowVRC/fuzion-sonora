@@ -137,5 +137,5 @@ alsa-utils
 
 # Software Center
 pyside6
-python-yaml
+inter-font
 flatpak
