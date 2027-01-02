@@ -156,6 +156,20 @@ PlasmoidItem {
     // Floating Spotlight overlay
     fullRepresentation: Item {
         id: panel
+        // rise and fade in each time it opens
+        transform: Translate { id: menuCardRise }
+        ParallelAnimation {
+            id: menuCardEnter
+            NumberAnimation { target: panel; property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.longDuration }
+            NumberAnimation { target: menuCardRise; property: "y"; from: 18; to: 0; duration: Kirigami.Units.longDuration * 1.4
+                              easing.type: Easing.Bezier; easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1] }
+        }
+        Connections {
+            target: root
+            function onExpandedChanged() { if (root.expanded) menuCardEnter.restart(); }
+        }
+        Component.onCompleted: menuCardEnter.start()
+
         Layout.preferredWidth: 680
         Layout.preferredHeight: 500
         Layout.minimumWidth: 540
