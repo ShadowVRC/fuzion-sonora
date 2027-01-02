@@ -79,6 +79,15 @@ EOF
 
 echo "==> Installing custom ArcOS Settings app (replaces KDE System Settings)"
 mkdir -p "$AIR/usr/local/lib/arcos" "$AIR/usr/share/applications" "$SKEL/.local/share/applications"
+# ArcOS Software Center
+for f in "$HERE"/store/*.py "$HERE"/store/*.qml; do
+  install -Dm644 "$f" "$AIR/usr/local/lib/arcos/store/$(basename "$f")"
+done
+mkdir -p "$BIN" "$AIR/usr/share/applications"
+printf '#!/bin/sh\nexec python3 /usr/local/lib/arcos/store/main.py "$@"\n' > "$BIN/arcos-store"
+printf '[Desktop Entry]\nType=Application\nName=Software Center\nExec=arcos-store\nIcon=system-software-install\nCategories=System;\n' > "$AIR/usr/share/applications/org.arcos.store.desktop"
+echo 'file_permissions+=(["/usr/local/bin/arcos-store"]="0:0:755")' >> "$PROFILE/profiledef.sh"
+
 install -Dm644 "$HERE/arcos_common.py"   "$AIR/usr/local/lib/arcos/arcos_common.py"
 install -Dm644 "$HERE/arcos_ui.py"       "$AIR/usr/local/lib/arcos/arcos_ui.py"
 install -Dm755 "$HERE/arcos_settings.py" "$AIR/usr/local/lib/arcos/arcos_settings.py"

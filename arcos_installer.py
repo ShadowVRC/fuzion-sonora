@@ -223,6 +223,7 @@ for path in \\
     /usr/share/plasma/look-and-feel/org.arcos.desktop \\
     /usr/share/plasma/desktoptheme/arcos \\
     /usr/share/sddm/themes/arcos-sonora \\
+    /usr/share/applications/org.arcos.store.desktop \\
     /usr/share/applications/org.arcos.settings.desktop \\
     /usr/share/applications/fuzion-windows-app.desktop \\
     /usr/local/share/applications; do
