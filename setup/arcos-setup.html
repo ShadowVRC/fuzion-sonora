@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
+<style>html.booting,html.booting body{background:#000!important}</style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ArcOS Setup Assistant</title>
@@ -1221,7 +1222,7 @@ function playBoot(){
   const clamp = v => Math.max(0, Math.min(1, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const spring = (t, response) => { const w = 2*Math.PI/response; return 1 - (1 + w*t) * Math.exp(-w*t); };  // critically damped
-  const HOLD = 260, SWEEP = 620, RETURN = 560, MORPH = 780;
+  const HOLD = 620, SWEEP = 620, RETURN = 560, MORPH = 780;
   const T1 = HOLD, T2 = T1 + SWEEP, T3 = T2 + RETURN - 60, END = T3 + MORPH;
   let start, raf, finished = false, target;
 
@@ -1262,7 +1263,10 @@ function playBoot(){
   }
 
   function frame(now){
-    start ??= now;
+    if (start === undefined) {
+      start = now;
+      boot.querySelector('svg').animate([{opacity:0}, {opacity:1}], {duration:420, easing:'cubic-bezier(.23,1,.32,1)'});
+    }
     const t = now - start;
     if (t < T3) {
       const out = easeInOut(clamp((t - T1) / SWEEP)), home = easeInOut(clamp((t - T2) / RETURN));
@@ -1273,6 +1277,7 @@ function playBoot(){
       else $('#boot-text').style.display = 'none';
     } else {
       target ??= measure();
+      root.classList.remove('booting');
       $('#boot-text').style.display = 'none';
       const k = Math.min(1, spring((t - T3) / 1000, .56) / spring(MORPH / 1000, .56));
       const from = outline(960, BOOT.cy, (960 - BOOT.cx) / (BOOT.textEnd - BOOT.cx) * Math.PI);
@@ -1296,6 +1301,7 @@ function playBoot(){
     cancelAnimationFrame(raf);
     removeEventListener('keydown', skip, true); removeEventListener('resize', finish);
     document.body.classList.remove('booting');
+    root.classList.remove('booting');
     boot.classList.add('done');
     setTimeout(() => boot.remove(), 400);
     $('#setup').inert = false; $('#theme').inert = false;
