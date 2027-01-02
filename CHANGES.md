@@ -1,3 +1,7 @@
+## Beta 2 fixes (2027-01-02, statically checked, not booted)
+
+- Frosted theme stripes; boot preload and timing; Control Center sliders show the pop-up; notification pop-ups use a layer-shell window; opening and page animations; Live bar follows light/dark; login block moved to the bottom; own log-out screen; generic pack icons no longer stand in for others; installed system frozen to the build date.
+
 ## Beta 2 work (2027-01-02): built and statically checked, not yet booted
 
 - Boot: animation keeps real time, heavy frames preloaded at 30 fps, Plymouth waits for it to end, then fades to black; lock screen fades in.

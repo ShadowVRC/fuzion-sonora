@@ -578,6 +578,9 @@ FOLDER_NAMES = ["folder", "inode-directory", "folder-open", "user-home", "user-d
                 "folder-download", "folder-downloads", "folder-music", "folder-pictures", "folder-videos",
                 "folder-templates", "folder-publicshare", "folder-remote", "folder-network", "folder-games"]
 # The Files app uses the blue folder
+GENERIC_NAMES = {"system", "user", "users", "audio", "video", "edit", "application", "preferences", "input",
+                 "network", "media", "list", "view", "document", "folder", "text", "image", "software",
+                 "package", "mail", "help", "call", "appointment", "phone", "battery", "doc", "desktop", "trash"}
 FILE_MANAGER_NAMES = ["system-file-manager", "org.kde.dolphin", "dolphin"]
 
 
@@ -613,7 +616,7 @@ def add_supplied_icons(out, apps_dir):
     with zipfile.ZipFile(os.path.join(source, "pack.zip")) as pack:
         for member in pack.namelist():
             name = os.path.basename(member)
-            if name != member or not name.endswith(".png"):
+            if name != member or not name.endswith(".png") or name[:-4] in GENERIC_NAMES:
                 continue
             old = os.path.join(apps_dir, name[:-4] + ".svg")
             if os.path.lexists(old) and name[:-4] not in FILE_MANAGER_NAMES:

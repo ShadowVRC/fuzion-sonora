@@ -47,6 +47,11 @@ TIMERS = os.path.expanduser("~/.cache/arcos/timers")
 PROFILES = ["power-saver", "balanced", "performance"]
 
 
+def show_osd(kind, percent):
+    run("busctl", "--user", "call", "org.kde.plasmashell", "/org/kde/osdService",
+        "org.kde.osdService", kind, "i", str(percent))
+
+
 def power_profile():
     rc, out = run("powerprofilesctl", "get")
     return out if rc == 0 else ""
@@ -260,8 +265,11 @@ def main(argv):
         v = max(0, min(100, int(args[0])))
         run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0")
         run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "%d%%" % v)
+        show_osd("volumeChanged", v)
     elif cmd == "brightness":
-        run("brightnessctl", "-c", "backlight", "set", "%d%%" % max(5, min(100, int(args[0]))))
+        b = max(5, min(100, int(args[0])))
+        run("brightnessctl", "-c", "backlight", "set", "%d%%" % b)
+        show_osd("brightnessChanged", b)
     elif cmd == "night":
         U.set_value("night_light.enabled", args[0] == "on")
     elif cmd == "wifi-power":

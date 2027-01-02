@@ -274,6 +274,11 @@ if "plymouth" not in hooks:
 PY
 mkinitcpio -P
 /usr/local/bin/arcos-clean-defaults
+# Freeze package versions at the ISO's build date. To move on, change the date in this file.
+if [ -s /usr/share/arcos/snapshot-date ]; then
+    printf 'Server=https://archive.archlinux.org/repos/%s/$repo/os/$arch\\n' "$(cat /usr/share/arcos/snapshot-date)" \\
+        > /etc/pacman.d/mirrorlist
+fi
 sh /usr/share/arcos/setup/install-setup.sh
 GPUS=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' || true)
 if echo "$GPUS" | grep -qi nvidia && echo "$GPUS" | grep -qiE 'intel|advanced micro'; then

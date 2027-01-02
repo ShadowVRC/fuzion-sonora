@@ -31,6 +31,9 @@ mkdir -p "$AIR/usr/share/plasma/plasmoids" \
          "$AIR/usr/share/plasma/look-and-feel" \
          "$AIR/usr/share/sddm/themes"
 cp -r "$HERE/plasma-shell/applets/"* "$AIR/usr/share/plasma/plasmoids/"
+cc="$AIR/usr/share/plasma/plasmoids/org.arcos.controlcenter/contents/ui"
+grep -q "MainView" "$cc/main.qml" && [ -f "$cc/MainView.qml" ] || {
+  echo "ERROR: plasma-shell/applets/org.arcos.controlcenter/contents/ui is out of date in the repo."; exit 1; }
 # The ArcOS look-and-feel: only a plain black splash that Plasma fades out over the desktop.
 # Written here so the build does not depend on a folder in the repository.
 LNF="$AIR/usr/share/plasma/look-and-feel/org.arcos.desktop"
@@ -55,7 +58,13 @@ install -Dm644 "$HERE/plasma-shell/lock/LockScreen.qml" "$AIR/usr/share/arcos/lo
 echo "==> ArcOS Plasma theme (frosted dock and popups) and volume/brightness pop-up"
 python3 "$HERE/arcos_plasma_theme.py" "$AIR/usr/share/plasma/desktoptheme/arcos"
 mkdir -p "$AIR/usr/share/arcos/osd"
+install -Dm644 "$HERE/plasma-shell/logout/Logout.qml" "$AIR/usr/share/arcos/logout/Logout.qml"
 cp "$HERE/plasma-shell/osd/"* "$AIR/usr/share/arcos/osd/"
+
+# The installed system takes packages from Arch's archive as it was on the day of this build,
+# so Plasma cannot update underneath ArcOS (see arcos_installer.py)
+mkdir -p "$AIR/usr/share/arcos"
+date -u +%Y/%m/%d > "$AIR/usr/share/arcos/snapshot-date"
 
 echo "==> Branding ArcOS Sonora OS identity"
 cat > "$AIR/etc/os-release" <<'EOF'
@@ -183,6 +192,11 @@ if [ -d "$d" ]; then
   rm -rf "$d"/*
   cp /usr/share/arcos/lock/ArcLock.qml /usr/share/arcos/lock/LockScreen.qml "$d"/
 fi
+# ArcOS log-out screen in place of Plasma's
+l=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout
+if [ -f /usr/share/arcos/logout/Logout.qml ] && [ -d "$l" ]; then
+  cp /usr/share/arcos/logout/Logout.qml "$l/Logout.qml"
+fi
 # ArcOS volume/brightness pop-up. Plasma builds its own into a module, so point the module at ours.
 # Runs again from the pacman hook, because an update restores Plasma's files.
 m=/usr/lib/qt6/qml/org/kde/plasma/workspace/osd
@@ -280,7 +294,7 @@ ColorScheme=ArcOSLight
 font=Inter,10,-1,5,400,0,0,0,0,0
 
 [KDE]
-AnimationDurationFactor=0.5
+AnimationDurationFactor=1.0
 EOF
 printf '[Basic Settings]\nIndexing-Enabled=false\n' > "$CONF/baloofilerc"
 printf '[KSplash]\nEngine=KSplashQML\nTheme=org.arcos.desktop\n' > "$CONF/ksplashrc"   # black fade into the desktop

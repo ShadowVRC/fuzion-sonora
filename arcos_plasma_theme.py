@@ -27,17 +27,22 @@ def frame(prefix, ox, radius, alpha, border):
         for col, horiz in enumerate(("left", "", "right")):
             name = vert + horiz or "center"
             w, h, x, y = size[col], size[row], ox + pos[col], pos[row]
+            line = None
             if name in corners:
                 path = corners[name]
-                line = path.split("V")[0].split("H")[0]      # just the arc
+                # 1px rim along the arc, as a filled ring (a stroke would grow the piece and leave seams)
+                q = r - 1
+                line = {"topleft": f"M0 {r}A{r} {r} 0 0 1 {r} 0V1A{q} {q} 0 0 0 1 {r}Z",
+                        "topright": f"M0 0A{r} {r} 0 0 1 {r} {r}H{q}A{q} {q} 0 0 0 0 1Z",
+                        "bottomright": f"M{r} 0A{r} {r} 0 0 1 0 {r}V{q}A{q} {q} 0 0 0 {q} 0Z",
+                        "bottomleft": f"M{r} {r}A{r} {r} 0 0 1 0 0H1A{q} {q} 0 0 0 {r} {q}Z"}[name]
             else:
                 path = f"M0 0H{w}V{h}H0Z"
-                line = {"top": f"M0 .5H{w}", "bottom": f"M0 {h - .5}H{w}",
-                        "left": f"M.5 0V{h}", "right": f"M{w - .5} 0V{h}"}.get(name)
+                line = {"top": f"M0 0H{w}V1H0Z", "bottom": f"M0 {h - 1}H{w}V{h}H0Z",
+                        "left": f"M0 0H1V{h}H0Z", "right": f"M{w - 1} 0H{w}V{h}H{w - 1}Z"}.get(name)
             shape = f'<path d="{path}" {cls}/>'
             if border and line:
-                shape += (f'<path d="{line}" fill="none" class="ColorScheme-Text" stroke="currentColor" '
-                          f'stroke-opacity=".16" stroke-width="1"/>')
+                shape += f'<path d="{line}" class="ColorScheme-Text" fill="currentColor" fill-opacity=".16"/>'
             out.append(f'<g id="{prefix}{name}" transform="translate({x} {y})">{shape}</g>')
     return "".join(out)
 
@@ -46,6 +51,7 @@ def build(radius, top, side, alpha):
     body = frame("", 0, radius, alpha, True) + frame("mask-", 200, radius, None, False)
     for name, w, h in (("top", 4, top), ("bottom", 4, top), ("left", side, 4), ("right", side, 4)):
         body += f'<rect id="hint-{name}-margin" x="400" y="0" width="{w}" height="{h}" fill="none"/>'
+    body += '<rect id="hint-stretch-borders" x="420" y="0" width="1" height="1" fill="none"/>'
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="100">'
             '<style type="text/css" id="current-color-scheme">'
             '.ColorScheme-Background{color:#f4f3f1}.ColorScheme-Text{color:#25242a}</style>' + body + '</svg>\n')
