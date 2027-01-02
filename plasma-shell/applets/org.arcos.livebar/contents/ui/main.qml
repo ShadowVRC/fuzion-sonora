@@ -10,6 +10,7 @@ import QtQuick
 import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import org.kde.plasma.plasmoid
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.private.mpris as Mpris
@@ -26,6 +27,12 @@ PlasmoidItem {
     property real now: Date.now()
     readonly property bool hasTimer: timerEnd > now
     readonly property bool active: hasMedia || hasTimer
+    readonly property bool isDark: Kirigami.Theme.backgroundColor.r < 0.5
+    readonly property color ink: isDark ? "#f4f2f1" : "#25242a"
+    readonly property color dim: isDark ? "#b5b3be" : "#5f5d65"
+    readonly property color soft: Qt.alpha(ink, 0.14)
+    readonly property color warm: isDark ? "#ffb14d" : "#8a4b00"
+    readonly property color wave: isDark ? "#f28a7b" : "#b8483a"
 
     function clock(seconds) {
         const s = Math.max(0, Math.round(seconds));
@@ -92,7 +99,9 @@ PlasmoidItem {
             width: content.implicitWidth + 16
             height: 32
             radius: 16
-            color: "#1b1416"
+            color: root.isDark ? "#1b1416" : "#ffffff"
+            border.width: 1
+            border.color: root.soft
             scale: tap.pressed ? 0.97 : 1
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
@@ -112,6 +121,7 @@ PlasmoidItem {
                 }
                 Bars {
                     visible: root.hasMedia
+                    ink: root.wave
                     anchors.verticalCenter: parent.verticalCenter
                     running: root.playing && compact.visible
                 }
@@ -119,7 +129,7 @@ PlasmoidItem {
                     visible: root.hasTimer
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.clock((root.timerEnd - root.now) / 1000)
-                    color: "#ffb14d"
+                    color: root.warm
                     font.family: "Inter"
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -132,13 +142,28 @@ PlasmoidItem {
     }
 
     fullRepresentation: Rectangle {
+        id: liveCard
+        // rise and fade in each time it opens
+        transform: Translate { id: liveCardRise }
+        ParallelAnimation {
+            id: liveCardEnter
+            NumberAnimation { target: liveCard; property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.longDuration }
+            NumberAnimation { target: liveCardRise; property: "y"; from: 18; to: 0; duration: Kirigami.Units.longDuration * 1.4
+                              easing.type: Easing.Bezier; easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1] }
+        }
+        Connections {
+            target: root
+            function onExpandedChanged() { if (root.expanded) liveCardEnter.restart(); }
+        }
+        Component.onCompleted: liveCardEnter.start()
+
         Layout.minimumWidth: 330
         Layout.preferredWidth: 330
         Layout.minimumHeight: column.implicitHeight + 32
         Layout.preferredHeight: Layout.minimumHeight
         Layout.maximumHeight: Layout.minimumHeight
         radius: 24
-        color: "#e61b1416"
+        color: root.isDark ? "#f21f1d24" : "#f2f7f6f4"
 
         ColumnLayout {
             id: column
@@ -154,7 +179,7 @@ PlasmoidItem {
                     Layout.preferredWidth: 56
                     Layout.preferredHeight: 56
                     radius: 12
-                    color: "#33ffffff"
+                    color: root.soft
 
                     Image {
                         anchors.fill: parent
@@ -173,7 +198,7 @@ PlasmoidItem {
                         text: root.hasMedia ? root.player.track : ""
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        color: "#f4f2f1"
+                        color: root.ink
                         font.family: "Inter"
                         font.pixelSize: 14
                         font.weight: Font.DemiBold
@@ -183,12 +208,12 @@ PlasmoidItem {
                         text: root.hasMedia ? root.player.artist : ""
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        color: "#a39da0"
+                        color: root.dim
                         font.family: "Inter"
                         font.pixelSize: 13
                     }
                 }
-                Bars { running: root.playing && root.expanded }
+                Bars { running: root.playing && root.expanded; ink: root.wave }
             }
 
             RowLayout {
@@ -197,7 +222,7 @@ PlasmoidItem {
 
                 Text {
                     text: root.hasMedia ? root.clock(root.player.position / 1e6) : ""
-                    color: "#a39da0"
+                    color: root.dim
                     font.family: "Inter"
                     font.pixelSize: 11
                 }
@@ -205,14 +230,14 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 8
                     radius: 4
-                    color: "#33ffffff"
+                    color: root.soft
 
                     Rectangle {
                         width: root.hasMedia && root.player.length > 0
                                ? parent.width * Math.min(1, root.player.position / root.player.length) : 0
                         height: parent.height
                         radius: 4
-                        color: "#a8a2a4"
+                        color: root.dim
                     }
 
                     TapHandler {
@@ -222,7 +247,7 @@ PlasmoidItem {
                 }
                 Text {
                     text: root.hasMedia ? "-" + root.clock((root.player.length - root.player.position) / 1e6) : ""
-                    color: "#a39da0"
+                    color: root.dim
                     font.family: "Inter"
                     font.pixelSize: 11
                 }
@@ -234,16 +259,16 @@ PlasmoidItem {
                 spacing: 16
 
                 Transport {
-                    kind: "previous"; label: qsTr("Previous")
+                    ink: root.ink; kind: "previous"; label: qsTr("Previous")
                     enabled: root.hasMedia && root.player.canGoPrevious
                     onClicked: root.player.Previous()
                 }
                 Transport {
-                    kind: root.playing ? "pause" : "play"; label: root.playing ? qsTr("Pause") : qsTr("Play")
+                    ink: root.ink; kind: root.playing ? "pause" : "play"; label: root.playing ? qsTr("Pause") : qsTr("Play")
                     onClicked: root.player.PlayPause()
                 }
                 Transport {
-                    kind: "next"; label: qsTr("Next")
+                    ink: root.ink; kind: "next"; label: qsTr("Next")
                     enabled: root.hasMedia && root.player.canGoNext
                     onClicked: root.player.Next()
                 }
@@ -255,7 +280,7 @@ PlasmoidItem {
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Timer %1").arg(root.clock((root.timerEnd - root.now) / 1000))
-                    color: "#ffb14d"
+                    color: root.warm
                     font.family: "Inter"
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -264,7 +289,7 @@ PlasmoidItem {
                     Layout.preferredWidth: 72
                     Layout.preferredHeight: 30
                     radius: 15
-                    color: "#33ffffff"
+                    color: root.soft
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Cancel timer")
@@ -272,7 +297,7 @@ PlasmoidItem {
                     Text {
                         anchors.centerIn: parent
                         text: qsTr("Cancel")
-                        color: "#f4f2f1"
+                        color: root.ink
                         font.family: "Inter"
                         font.pixelSize: 12
                     }
