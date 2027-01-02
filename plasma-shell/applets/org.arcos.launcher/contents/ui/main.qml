@@ -142,7 +142,9 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: 24
             height: 24
-            source: "file:///usr/share/arcos/logo/arcos-logo.svg"
+            isMask: true
+            color: Kirigami.Theme.textColor
+            source: Qt.resolvedUrl("../launcher.svg")
         }
 
         HoverHandler { id: arcHover }
