@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs just before Plymouth quits: wait for the boot animation to end, then fade it to black.
+# First start (setup) keeps the title on screen, because the setup page begins with it.
+pid=$(pidof plymouthd) || exit 0
+pid=${pid%% *}
+wait=$(awk -v hz="$(getconf CLK_TCK)" -v start="$(awk '{print $22}' "/proc/$pid/stat")" \
+  '{ w = start / hz + 5.4 - $1; if (w < 0) w = 0; if (w > 8) w = 8; print w }' /proc/uptime)
+sleep "$wait"
+if [ ! -e /var/lib/arcos/needs-setup ] && plymouth display-message --text=arcos-fade; then
+  sleep 0.6
+fi
+exit 0
