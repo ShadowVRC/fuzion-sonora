@@ -12,6 +12,7 @@ import math
 import os
 import shutil
 import sys
+import zipfile
 
 
 # ---------------------------------------------------------------- helpers
@@ -608,6 +609,16 @@ def add_supplied_icons(out, apps_dir):
         write(apps_dir, name, folder("blue"))
 
     source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+    # the whole supplied pack, so apps installed later match too; the picks in map.json come after and win
+    with zipfile.ZipFile(os.path.join(source, "pack.zip")) as pack:
+        for member in pack.namelist():
+            name = os.path.basename(member)
+            if name != member or not name.endswith(".png"):
+                continue
+            old = os.path.join(apps_dir, name[:-4] + ".svg")
+            if os.path.lexists(old) and name[:-4] not in FILE_MANAGER_NAMES:
+                os.remove(old)
+            pack.extract(member, png_dir)
     with open(os.path.join(source, "map.json"), encoding="utf-8") as f:
         aliases = json.load(f)
     for name, others in aliases.items():
