@@ -42,6 +42,14 @@ Item {
         onShutDown: sddm.powerOff()
     }
 
+    // The boot screen ends on black, so the lock screen fades in from black
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        NumberAnimation on opacity { from: 1; to: 0; duration: 600; easing.type: Easing.OutCubic }
+        visible: opacity > 0
+    }
+
     Connections {
         target: sddm
         function onLoginFailed() { lock.busy = false; lock.fail("Wrong password"); }
